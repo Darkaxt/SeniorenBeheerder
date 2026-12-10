@@ -1,6 +1,7 @@
 package com.example.seniorenbeheerder.data
 
 import com.example.seniorenbeheerder.relay.RelayLink
+import com.example.seniorenbeheerder.relay.RelayMessages
 
 data class SeniorState(
     val phoneNumber: String = "",
@@ -51,4 +52,11 @@ data class SeniorState(
     /** One line about what just happened: the doorbell rang, the token was refused. */
     val notice: String? = null,
     val isRelayConfigured: Boolean = false,
+
+    // Her maintenance lists, as the phone last reported them. Null until it has: an empty list
+    // would say "she has no contacts", which is a different thing from "we do not know yet".
+    val contacts: List<RelayMessages.Contact>? = null,
+    val book: List<RelayMessages.BookEntry>? = null,
+    val blocked: List<String>? = null,
+    val alarms: List<RelayMessages.Alarm>? = null,
 )

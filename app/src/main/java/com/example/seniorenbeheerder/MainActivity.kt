@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Contacts
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Lock
@@ -55,6 +56,7 @@ import androidx.core.content.ContextCompat
 import com.example.seniorenbeheerder.ui.MAP_USER_AGENT
 import org.osmdroid.config.Configuration
 import com.example.seniorenbeheerder.sms.SmsReceiver
+import com.example.seniorenbeheerder.ui.ContactsScreen
 import com.example.seniorenbeheerder.ui.DashboardScreen
 import com.example.seniorenbeheerder.ui.SafetyScreen
 import com.example.seniorenbeheerder.ui.SettingsScreen
@@ -269,6 +271,7 @@ fun SeniorenBeheerderApp(viewModel: SeniorenViewModel) {
         val modifier = Modifier.padding(innerPadding)
         when (currentDestination) {
             AppDestinations.DASHBOARD -> DashboardScreen(viewModel, modifier)
+            AppDestinations.CONTACTOS -> ContactsScreen(viewModel, modifier)
             AppDestinations.ZORG -> ZorgAgendaScreen(viewModel, modifier)
             AppDestinations.INSTELLINGEN -> SettingsScreen(viewModel, modifier)
             AppDestinations.VEILIGHEID -> SafetyScreen(viewModel, modifier)
@@ -278,6 +281,7 @@ fun SeniorenBeheerderApp(viewModel: SeniorenViewModel) {
 
 enum class AppDestinations(val label: String, val icon: ImageVector) {
     DASHBOARD("Inicio", Icons.Default.Home),
+    CONTACTOS("Contactos", Icons.Default.Contacts),
     ZORG("Cuidados", Icons.Default.DateRange),
     INSTELLINGEN("Ajustes", Icons.Default.Settings),
     VEILIGHEID("Seguridad", Icons.Default.Lock)

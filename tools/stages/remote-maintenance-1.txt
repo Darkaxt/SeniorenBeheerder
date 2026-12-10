@@ -1,0 +1,3 @@
+remote-maintenance-beheerder-1
+M6,M7,M8
+The caregiver app decodes the maintenance lists, shows a Contactos tab with add, edit, remove, SOS and command switches, order, photo set and remove, address book, blocked numbers and alarms, sends cropped 480 pixel JPEG photos over the relay only, and the fall card names the reported SOS contacts

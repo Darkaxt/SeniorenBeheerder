@@ -104,6 +104,19 @@ class RelayLink(private val context: Context, private val sms: SmsSender) {
         return if (sms.sendSms(phoneNumber, command)) POR_SMS else NO_ENVIADO
     }
 
+    /**
+     * Send a contact photo. Only over the relay: a photo does not fit in a text message, so with
+     * no connection the answer is simply that it could not go.
+     */
+    fun sendPhoto(contact: Long, jpeg: ByteArray): String {
+        val live = socket
+        if (status != Status.ONLINE || live == null) return FOTO_SIN_SERVIDOR
+        val id = "f" + commandCount.incrementAndGet()
+        val encoded = android.util.Base64.encodeToString(jpeg, android.util.Base64.NO_WRAP)
+        live.send(RelayMessages.photo(id, contact, encoded))
+        return if (phoneOnline) FOTO_ENVIADA else FOTO_GUARDADA
+    }
+
     /** Ask the relay for the last state it was told, without waking the phone. */
     fun refresh() {
         if (status == Status.ONLINE) socket?.send(RelayMessages.stateRequest())
@@ -186,6 +199,9 @@ class RelayLink(private val context: Context, private val sms: SmsSender) {
         private const val ENVIADO_DORMIDO = "Enviado al servidor"
         private const val POR_SMS = "Enviado por SMS"
         private const val NO_ENVIADO = "No se pudo enviar"
+        private const val FOTO_SIN_SERVIDOR = "Las fotos solo van por el servidor, y ahora no hay conexión."
+        private const val FOTO_ENVIADA = "Foto enviada al teléfono"
+        private const val FOTO_GUARDADA = "Foto guardada en el servidor; llegará cuando el teléfono se conecte."
         private const val AVISADO = "El teléfono dormía. Le hemos avisado por SMS."
         private const val AVISO_FALLIDO = "El teléfono dormía y el aviso por SMS no salió."
         private const val TOKEN_RECHAZADO = "El servidor no acepta este código. Revísalo en Ajustes."

@@ -1,6 +1,7 @@
 package com.example.seniorenbeheerder
 
 import android.content.Context
+import android.net.Uri
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -11,6 +12,7 @@ import com.example.seniorenbeheerder.relay.RelayLink
 import com.example.seniorenbeheerder.relay.RelayMessages
 import com.example.seniorenbeheerder.sms.SmsSender
 import com.example.seniorenbeheerder.sms.applyLegacyReply
+import com.example.seniorenbeheerder.relay.ContactPhotos
 
 class SeniorenViewModel(context: Context) : ViewModel(), RelayLink.Listener {
     private val app = context.applicationContext
@@ -75,6 +77,24 @@ class SeniorenViewModel(context: Context) : ViewModel(), RelayLink.Listener {
         state = state.copy(isSyncing = true, notice = outcome)
     }
 
+    /**
+     * Send a picture as the photo of a saved contact. The picture is cropped and shrunk here, on
+     * a worker thread; photos go only over the relay, never by SMS.
+     */
+    fun sendPhoto(contactId: Long, picture: Uri) {
+        state = state.copy(notice = "Preparando la foto…")
+        Thread {
+            val outcome = runCatching {
+                val jpeg = ContactPhotos.prepare(app, picture)
+                ContactPhotos.remember(app, jpeg)
+                link.sendPhoto(contactId, jpeg)
+            }.getOrElse { "No se pudo leer esa imagen" }
+            android.os.Handler(android.os.Looper.getMainLooper()).post {
+                state = state.copy(notice = outcome, isSyncing = true)
+            }
+        }.start()
+    }
+
     fun handleIncomingSms(body: String) {
         state = applyLegacyReply(state, body)
     }
@@ -109,6 +129,10 @@ class SeniorenViewModel(context: Context) : ViewModel(), RelayLink.Listener {
             // old one would show a zone that has just been removed.
             quietRadiusMetres = if (reported.fresh) reported.quietRadiusMetres else state.quietRadiusMetres,
             inQuietZone = if (reported.fresh) reported.inQuietZone else state.inQuietZone,
+            contacts = reported.contacts ?: state.contacts,
+            book = reported.book ?: state.book,
+            blocked = reported.blocked ?: state.blocked,
+            alarms = reported.alarms ?: state.alarms,
         )
     }
 

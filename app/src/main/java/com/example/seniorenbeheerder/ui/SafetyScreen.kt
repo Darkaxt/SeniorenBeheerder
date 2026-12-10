@@ -51,6 +51,7 @@ fun SafetyContent(
         FallCard(
             enabled = state.fallDetection,
             seconds = state.fallSeconds,
+            sosNames = state.contacts?.filter { it.sos }?.map { it.name },
             onSendCommand = onSendCommand,
         )
 
@@ -251,6 +252,7 @@ fun SafetyContent(
 private fun FallCard(
     enabled: Boolean?,
     seconds: Int?,
+    sosNames: List<String>?,
     onSendCommand: (String) -> Unit,
 ) {
     SettingsCard(title = "Aviso de caída", icon = Icons.Default.Accessibility) {
@@ -276,8 +278,8 @@ private fun FallCard(
                 onCheckedChange = { onSendCommand("#VAL ${if (it) "AAN" else "UIT"}") },
             )
             Text(
-                "Si el teléfono nota una caída fuerte y luego nada se mueve, avisa por mensaje a " +
-                    "Luís Alberto y a Tomas. No llama a nadie.",
+                "Si el teléfono nota una caída fuerte y luego nada se mueve, avisa por mensaje " +
+                    sosPhrase(sosNames) + ". No llama a nadie.",
                 style = MaterialTheme.typography.bodySmall,
             )
         }
@@ -320,3 +322,13 @@ fun SafetyPreview() {
     }
 }
 
+/**
+ * Who the fall message goes to, as the phone reports it: "a Ana y a Pedro". Never fixed names --
+ * the list changes from this app, and a card naming someone who was taken off would be believed.
+ */
+internal fun sosPhrase(names: List<String>?): String = when {
+    names == null -> "a los contactos de emergencia"
+    names.isEmpty() -> "a nadie: no hay contactos de emergencia"
+    names.size == 1 -> "a ${names[0]}"
+    else -> names.dropLast(1).joinToString(", ") { "a $it" } + " y a " + names.last()
+}

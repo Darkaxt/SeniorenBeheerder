@@ -1,5 +1,6 @@
 package com.example.seniorenbeheerder.relay
 
+import org.json.JSONArray
 import org.json.JSONObject
 
 /**
@@ -34,7 +35,33 @@ object RelayMessages {
         val inQuietZone: Boolean? = null,
         /** False when this is the stored state rather than something the phone just said. */
         val fresh: Boolean = true,
+        /**
+         * Her saved contacts, in the order she sees them. Null when the phone did not send the
+         * list (an older launcher, or the list left out to fit the frame): keep what is shown.
+         */
+        val contacts: List<Contact>? = null,
+        /** Address-book entries that are not saved contacts. */
+        val book: List<BookEntry>? = null,
+        val blocked: List<String>? = null,
+        val alarms: List<Alarm>? = null,
     )
+
+    data class Contact(
+        val id: Long,
+        val name: String,
+        val number: String,
+        /** Called and texted when she falls or presses SOS. */
+        val sos: Boolean,
+        /** May give the phone commands by SMS. */
+        val command: Boolean,
+        val order: Int,
+        /** Eight hex digits naming the photo the phone has, or null for none. */
+        val photo: String?,
+    )
+
+    data class BookEntry(val name: String, val number: String)
+
+    data class Alarm(val id: Long, val hour: Int, val minute: Int, val label: String, val on: Boolean)
 
     sealed interface Incoming {
         /** The relay accepted us. [phoneOnline] is whether the phone is connected right now. */
@@ -56,6 +83,10 @@ object RelayMessages {
         /** Something newer than this app. Ignored on purpose rather than treated as a failure. */
         data class Unknown(val type: String) : Incoming
     }
+
+    /** A contact photo: a JPEG, base64, for the saved contact [contact]. Relay only. */
+    fun photo(id: String, contact: Long, jpegBase64: String): String =
+        JSONObject().put("t", "photo").put("id", id).put("contact", contact).put("jpeg", jpegBase64).toString()
 
     fun command(id: String, text: String): String =
         JSONObject().put("t", "cmd").put("id", id).put("text", text).toString()
@@ -107,7 +138,32 @@ object RelayMessages {
         quietRadiusMetres = json.intOrNull("quiet_r"),
         inQuietZone = json.booleanOrNull("quiet"),
         fresh = json.optBoolean("fresh", true),
+        contacts = json.objects("contacts")?.mapNotNull { item ->
+            val id = item.optLong("id", -1).takeIf { it >= 0 } ?: return@mapNotNull null
+            Contact(
+                id = id,
+                name = item.optString("n"),
+                number = item.optString("p"),
+                sos = item.optBoolean("sos", false),
+                command = item.optBoolean("cmd", false),
+                order = item.optInt("o", 0),
+                photo = item.optString("ph").takeIf { it.isNotBlank() },
+            )
+        }?.sortedWith(compareBy({ it.order }, { it.id })),
+        book = json.objects("book")?.map { BookEntry(it.optString("n"), it.optString("p")) },
+        blocked = json.optJSONArray("blocked")?.let { array ->
+            (0 until array.length()).mapNotNull { array.optString(it).takeIf { s -> s.isNotBlank() } }
+        },
+        alarms = json.objects("alarms")?.mapNotNull { item ->
+            val id = item.optLong("id", -1).takeIf { it >= 0 } ?: return@mapNotNull null
+            Alarm(id, item.optInt("h"), item.optInt("m"), item.optString("l"), item.optBoolean("on", true))
+        },
     )
+
+    private fun JSONObject.objects(key: String): List<JSONObject>? {
+        val array: JSONArray = optJSONArray(key) ?: return null
+        return (0 until array.length()).mapNotNull { array.optJSONObject(it) }
+    }
 
     private fun JSONObject.intOrNull(key: String): Int? = if (has(key) && !isNull(key)) optInt(key) else null
     private fun JSONObject.doubleOrNull(key: String): Double? = if (has(key) && !isNull(key)) optDouble(key) else null
