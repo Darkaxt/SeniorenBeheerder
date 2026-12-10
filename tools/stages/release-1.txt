@@ -1,0 +1,3 @@
+release-beheerder-1
+M9
+Signed release build from a git-ignored signing.properties with the family key

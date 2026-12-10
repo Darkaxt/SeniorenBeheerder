@@ -1,7 +1,20 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
 }
+
+// Release signing. The key and its password never enter the repository: a git-ignored
+// signing.properties beside settings.gradle.kts names the keystore, the file holding its password
+// and the key alias. Without that file a release build is simply left unsigned.
+val signingProps = Properties().apply {
+    val f = rootProject.file("signing.properties")
+    if (f.exists()) f.inputStream().use { load(it) }
+}
+val releaseKeystore = signingProps.getProperty("storeFile")?.let { file(it) }?.takeIf { it.exists() }
+val releasePassword = signingProps.getProperty("passwordFile")?.let { file(it) }
+    ?.takeIf { it.exists() }?.readText()?.trim()
 
 android {
     namespace = "com.example.seniorenbeheerder"
@@ -24,12 +37,11 @@ android {
 
     signingConfigs {
         create("release") {
-            val keystoreFile = file("../keystore/release.keystore")
-            if (keystoreFile.exists()) {
-                storeFile = keystoreFile
-                storePassword = System.getenv("KEYSTORE_PASSWORD") ?: project.findProperty("KEYSTORE_PASSWORD")?.toString()
-                keyAlias = System.getenv("KEY_ALIAS") ?: project.findProperty("KEY_ALIAS")?.toString()
-                keyPassword = System.getenv("KEY_PASSWORD") ?: project.findProperty("KEY_PASSWORD")?.toString()
+            if (releaseKeystore != null && releasePassword != null) {
+                storeFile = releaseKeystore
+                storePassword = releasePassword
+                keyAlias = signingProps.getProperty("keyAlias")
+                keyPassword = releasePassword
             }
         }
     }
@@ -37,9 +49,7 @@ android {
     buildTypes {
         release {
             isMinifyEnabled = false
-            if (file("../keystore/release.keystore").exists()) {
-                signingConfig = signingConfigs.getByName("release")
-            }
+            if (releaseKeystore != null && releasePassword != null) signingConfig = signingConfigs.getByName("release")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"

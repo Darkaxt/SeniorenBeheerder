@@ -75,7 +75,10 @@ printf '  "source_pins": [%s],\n' "$pins"
 #   TESTS=1 STAGE=<id> bash tools/make-readiness.sh
 # Two checks mean two attempts, one task each: a single run of both fails with
 # BUILD_INPUTS_CHANGED.
-if [ -n "${TESTS:-}" ]; then
+if [ -n "${RELEASE:-}" ]; then
+  # A release build: the signed APK (assembleRelease runs lintVitalRelease and, in the launcher, R8).
+  printf '  "checks": [{"id":"release-apk","tool":"gradle","command":[":app:assembleRelease"],"cwd":"%s","environment":{}}],\n' "$PROJECT"
+elif [ -n "${TESTS:-}" ]; then
   printf '  "checks": [{"id":"debug-apk","tool":"gradle","command":[":app:assembleDebug"],"cwd":"%s","environment":{}},{"id":"unit-tests","tool":"gradle","command":[":app:testDebugUnitTest"],"cwd":"%s","environment":{}}],\n' "$PROJECT" "$PROJECT"
 else
   printf '  "checks": [{"id":"debug-apk","tool":"gradle","command":[":app:assembleDebug"],"cwd":"%s","environment":{}}],\n' "$PROJECT"

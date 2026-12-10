@@ -16,3 +16,5 @@ local.properties
 /keystore/
 
 /.kotlin/
+# Release signing paths: private
+signing.properties
