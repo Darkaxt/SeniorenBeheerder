@@ -1,0 +1,3 @@
+map-user-agent-stored
+R1
+Store the OpenStreetMap user agent where osmdroid reloads it from so the map draws streets

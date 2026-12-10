@@ -1,0 +1,3 @@
+caregiver-controls
+R1,R2
+Give the caregivers a fall countdown control and a church zone control fed by the reported state

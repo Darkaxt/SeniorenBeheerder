@@ -1,0 +1,3 @@
+beheerder-relay-client
+R1,R2,R3,R4
+R1 the relay transport with its wss handshake token header and the forty-five second message keepalive the relay actually counts, R2 the two fallbacks in order doorbell SMS when the phone is asleep and the plain SMS command when there is no relay at all, R3 the visible Spanish interface over an untouched Dutch command vocabulary, R4 the wire format pinned against PROTOCOL.md by unit tests. Compilation and the protocol tests are verified here; the live round trip against the relay is unverified until the app runs on the emulator.

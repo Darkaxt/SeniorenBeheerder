@@ -1,0 +1,3 @@
+beheerder-relay-polish-final
+R1,R2
+The caregiver dashboard no longer shows a false ringer reading of zero before the phone has said anything, the pin age reads as words for the first minute, the relay code is masked as she types it, and the osmdroid user agent is set once in onCreate with the duplicated diagnostic removed. The map tiles still come back blocked by OpenStreetMap, which is recorded as an open defect and is not claimed fixed here.

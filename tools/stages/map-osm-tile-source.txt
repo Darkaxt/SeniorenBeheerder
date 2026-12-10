@@ -1,0 +1,3 @@
+map-osm-tile-source
+R1
+Send the caregiver map tile requests with our own user agent through a tile source without the normalized user agent flag

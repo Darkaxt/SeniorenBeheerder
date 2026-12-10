@@ -1,0 +1,3 @@
+public-71e80d7
+R1
+Build and test the scrubbed public snapshot before publishing it

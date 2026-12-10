@@ -7,8 +7,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.example.seniorenbeheerder.SeniorenViewModel
 import kotlin.math.roundToInt
@@ -22,6 +25,9 @@ fun SettingsScreen(viewModel: SeniorenViewModel, modifier: Modifier = Modifier) 
     SettingsContent(
         state = viewModel.state,
         onSendCommand = viewModel::sendCommand,
+        relayUrl = viewModel.relayUrl(),
+        onSetRelay = viewModel::setRelay,
+        onForgetRelay = viewModel::forgetRelay,
         modifier = modifier
     )
 }
@@ -30,6 +36,9 @@ fun SettingsScreen(viewModel: SeniorenViewModel, modifier: Modifier = Modifier) 
 fun SettingsContent(
     state: SeniorState,
     onSendCommand: (String) -> Unit,
+    relayUrl: String = "",
+    onSetRelay: (String, String) -> Boolean = { _, _ -> false },
+    onForgetRelay: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var localVolume by remember(state.volumeLevel) { mutableStateOf(state.volumeLevel.toFloat()) }
@@ -50,10 +59,17 @@ fun SettingsContent(
             .verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(24.dp)
     ) {
-        Text("Toestel Instellingen", style = MaterialTheme.typography.headlineMedium)
+        Text("Ajustes del teléfono", style = MaterialTheme.typography.headlineMedium)
+
+        RelayCard(
+            configured = state.isRelayConfigured,
+            url = relayUrl,
+            onSetRelay = onSetRelay,
+            onForgetRelay = onForgetRelay,
+        )
 
         // Volume Sliders
-        SettingsCard(title = "Volume Beltoon", icon = Icons.Default.VolumeUp) {
+        SettingsCard(title = "Volumen del timbre", icon = Icons.Default.VolumeUp) {
             Slider(
                 value = localVolume,
                 onValueChange = { localVolume = it },
@@ -64,7 +80,7 @@ fun SettingsContent(
             Text("${localVolume.roundToInt()}/15", modifier = Modifier.align(Alignment.End))
         }
 
-        SettingsCard(title = "Media Volume", icon = Icons.Default.MusicNote) {
+        SettingsCard(title = "Volumen de la música", icon = Icons.Default.MusicNote) {
             Slider(
                 value = localMediaVolume,
                 onValueChange = { localMediaVolume = it },
@@ -75,7 +91,7 @@ fun SettingsContent(
             Text("${localMediaVolume.roundToInt()}/10", modifier = Modifier.align(Alignment.End))
         }
 
-        SettingsCard(title = "Helderheid", icon = Icons.Default.BrightnessMedium) {
+        SettingsCard(title = "Brillo de la pantalla", icon = Icons.Default.BrightnessMedium) {
             Slider(
                 value = localBrightness,
                 onValueChange = { localBrightness = it },
@@ -101,17 +117,26 @@ fun SettingsContent(
                     onCheckedChange = { onSendCommand("#BT ${if (it) "AAN" else "UIT"}") }
                 )
                 HorizontalDivider()
+                // Vibration, not silence. A phone she cannot hear is a phone her sons cannot
+                // reach, and she is hard of hearing: the buzz against her is the only channel
+                // left once the sound is gone. Full silence is not offered here on purpose.
                 ToggleRow(
-                    label = "Stille Modus",
+                    label = "Solo vibración",
                     checked = state.isSilentMode,
-                    onCheckedChange = { onSendCommand("#STIL ${if (it) "AAN" else "UIT"}") }
+                    onCheckedChange = { onSendCommand("#STIL ${if (it) "TRIL" else "UIT"}") }
                 )
             }
         }
 
-        Text("UI & Weergave", style = MaterialTheme.typography.titleMedium)
+        ChurchCard(
+            radiusMetres = state.quietRadiusMetres,
+            inside = state.inQuietZone,
+            onSendCommand = onSendCommand,
+        )
+
+        Text("Pantalla y letras", style = MaterialTheme.typography.titleMedium)
         
-        SettingsCard(title = "Tekstgrootte", icon = Icons.Default.TextFormat) {
+        SettingsCard(title = "Tamaño de la letra", icon = Icons.Default.TextFormat) {
             Slider(
                 value = localTextSize,
                 onValueChange = { localTextSize = it },
@@ -119,11 +144,11 @@ fun SettingsContent(
                 valueRange = 1f..5f,
                 steps = 3
             )
-            val labels = listOf("Klein", "Normaal", "Groot", "Extra Groot", "Enorm")
+            val labels = listOf("Pequeña", "Normal", "Grande", "Muy grande", "Enorme")
             Text(labels[localTextSize.roundToInt() - 1], modifier = Modifier.align(Alignment.End))
         }
 
-        SettingsCard(title = "Scherm Timeout", icon = Icons.Default.Timer) {
+        SettingsCard(title = "Tiempo de pantalla", icon = Icons.Default.Timer) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf("1", "2", "5", "MAX").forEach { min ->
                     OutlinedButton(
@@ -136,19 +161,19 @@ fun SettingsContent(
             }
         }
 
-        Text("App Management", style = MaterialTheme.typography.titleMedium)
+        Text("Aplicaciones", style = MaterialTheme.typography.titleMedium)
 
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(onClick = { showOpenAppDialog = true }, modifier = Modifier.weight(1f)) {
                     Icon(Icons.Default.OpenInNew, contentDescription = null)
                     Spacer(Modifier.width(8.dp))
-                    Text("App Openen")
+                    Text("Abrir una app")
                 }
                 Button(onClick = { onSendCommand("#APP_LIJST") }, modifier = Modifier.weight(1f)) {
                     Icon(Icons.Default.List, contentDescription = null)
                     Spacer(Modifier.width(8.dp))
-                    Text("App Lijst")
+                    Text("Ver sus apps")
                 }
             }
             Button(
@@ -158,17 +183,17 @@ fun SettingsContent(
             ) {
                 Icon(Icons.Default.NotificationsOff, contentDescription = null)
                 Spacer(Modifier.width(8.dp))
-                Text("Notificaties opschonen")
+                Text("Limpiar avisos")
             }
         }
 
-        Text("Systeem & Beveiliging", style = MaterialTheme.typography.titleMedium)
+        Text("Sistema y seguridad", style = MaterialTheme.typography.titleMedium)
 
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(onClick = { showPinDialog = true }, modifier = Modifier.fillMaxWidth()) {
                 Icon(Icons.Default.Lock, contentDescription = null)
                 Spacer(Modifier.width(8.dp))
-                Text("PIN Code wijzigen")
+                Text("Cambiar el PIN")
             }
             
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -179,7 +204,7 @@ fun SettingsContent(
                 ) {
                     Icon(Icons.Default.SystemUpdate, contentDescription = null)
                     Spacer(Modifier.width(4.dp))
-                    Text("Check Update")
+                    Text("Buscar actualización")
                 }
                 Button(
                     onClick = { onSendCommand("#RESTART") },
@@ -188,7 +213,7 @@ fun SettingsContent(
                 ) {
                     Icon(Icons.Default.RestartAlt, contentDescription = null)
                     Spacer(Modifier.width(4.dp))
-                    Text("Herstart App")
+                    Text("Reiniciar el lanzador")
                 }
             }
         }
@@ -197,13 +222,13 @@ fun SettingsContent(
     if (showPinDialog) {
         AlertDialog(
             onDismissRequest = { showPinDialog = false },
-            title = { Text("PIN wijzigen") },
+            title = { Text("Cambiar el PIN") },
             text = {
                 OutlinedTextField(
                     value = pinInput,
                     onValueChange = { if (it.length <= 4) pinInput = it },
-                    label = { Text("Nieuwe 4-cijferige PIN") },
-                    placeholder = { Text("Bijv: 1234") }
+                    label = { Text("PIN nuevo de 4 cifras") },
+                    placeholder = { Text("Por ejemplo 1234") }
                 )
             },
             confirmButton = {
@@ -212,12 +237,12 @@ fun SettingsContent(
                     showPinDialog = false
                     pinInput = ""
                 }) {
-                    Text("Opslaan")
+                    Text("Guardar")
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showPinDialog = false }) {
-                    Text("Annuleren")
+                    Text("Cancelar")
                 }
             }
         )
@@ -226,13 +251,13 @@ fun SettingsContent(
     if (showOpenAppDialog) {
         AlertDialog(
             onDismissRequest = { showOpenAppDialog = false },
-            title = { Text("App openen op afstand") },
+            title = { Text("Abrir una app en su teléfono") },
             text = {
                 OutlinedTextField(
                     value = appNameInput,
                     onValueChange = { appNameInput = it },
-                    label = { Text("Naam van de app") },
-                    placeholder = { Text("Bijv: Photos of Camera") }
+                    label = { Text("Nombre de la app") },
+                    placeholder = { Text("Por ejemplo WhatsApp") }
                 )
             },
             confirmButton = {
@@ -241,12 +266,12 @@ fun SettingsContent(
                     showOpenAppDialog = false
                     appNameInput = ""
                 }) {
-                    Text("Open")
+                    Text("Abrir")
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showOpenAppDialog = false }) {
-                    Text("Annuleren")
+                    Text("Cancelar")
                 }
             }
         )
@@ -261,13 +286,202 @@ fun SettingsPreview() {
             state = SeniorState(
                 volumeLevel = 10,
                 isWifiEnabled = true,
-                isSilentMode = false
+                isSilentMode = false,
+                quietRadiusMetres = 150,
+                inQuietZone = false
             ),
             onSendCommand = {}
         )
     }
 }
 
+
+/**
+ * The church.
+ *
+ * She cannot turn the ringer down any more -- that was the first thing the owner asked for -- so
+ * the one place it should be quiet has to be decided for her. The phone already says where it is
+ * every quarter of an hour, so marking the circle once is enough: inside it the phone only
+ * vibrates, and on the walk home it rings again by itself.
+ *
+ * Marked from the phone's own position rather than this one's. A son standing in Almería and a
+ * mother in her village are not in the same place, and the only position that means anything here
+ * is hers. For setting it up from the sofa there is a second way in, pasting the coordinates from
+ * a map.
+ */
+@Composable
+private fun ChurchCard(
+    radiusMetres: Int?,
+    inside: Boolean?,
+    onSendCommand: (String) -> Unit,
+) {
+    var localRadius by remember(radiusMetres) { mutableStateOf((radiusMetres ?: 150).toFloat()) }
+    var showElsewhere by remember { mutableStateOf(false) }
+    var coordinatesInput by remember { mutableStateOf("") }
+
+    SettingsCard(title = "En la iglesia solo vibra", icon = Icons.Default.Vibration) {
+        when {
+            radiusMetres == null -> Text(
+                "No hay ninguna zona marcada: el teléfono suena en todas partes.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            inside == true -> Text(
+                "Está dentro de la zona de ${radiusMetres} m: ahora solo vibra.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.primary,
+            )
+            inside == false -> Text(
+                "Zona marcada de ${radiusMetres} m. Ahora está fuera y suena normal.",
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            else -> Text(
+                "Zona marcada de ${radiusMetres} m.",
+                style = MaterialTheme.typography.bodyMedium,
+            )
+        }
+
+        Spacer(Modifier.height(8.dp))
+        Text("Tamaño de la zona: ${localRadius.roundToInt()} m")
+        Slider(
+            value = localRadius,
+            onValueChange = { localRadius = it },
+            valueRange = 50f..500f,
+            steps = 8,
+        )
+        Button(
+            onClick = { onSendCommand("#KERK HIER ${localRadius.roundToInt()}") },
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Icon(Icons.Default.PushPin, contentDescription = null)
+            Spacer(Modifier.width(8.dp))
+            Text("Marcar aquí la iglesia")
+        }
+        Text(
+            "Use este botón cuando ella esté en la iglesia: marca el sitio donde está el teléfono.",
+            style = MaterialTheme.typography.bodySmall,
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            TextButton(onClick = { showElsewhere = true }) { Text("Otro sitio...") }
+            if (radiusMetres != null) {
+                TextButton(onClick = { onSendCommand("#KERK UIT") }) { Text("Quitar la zona") }
+            }
+        }
+    }
+
+    if (showElsewhere) {
+        AlertDialog(
+            onDismissRequest = { showElsewhere = false },
+            title = { Text("Marcar otro sitio") },
+            text = {
+                Column {
+                    Text(
+                        "Copie las coordenadas de la iglesia desde un mapa.",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedTextField(
+                        value = coordinatesInput,
+                        onValueChange = { coordinatesInput = it },
+                        label = { Text("Latitud, longitud") },
+                        placeholder = { Text("40.4168, -3.7038") },
+                        singleLine = true,
+                    )
+                }
+            },
+            confirmButton = {
+                Button(onClick = {
+                    val cleaned = coordinatesInput.trim().replace(" ", "")
+                    onSendCommand("#KERK $cleaned ${localRadius.roundToInt()}")
+                    showElsewhere = false
+                    coordinatesInput = ""
+                }) {
+                    Text("Marcar")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showElsewhere = false }) { Text("Cancelar") }
+            },
+        )
+    }
+}
+
+/**
+ * The family's server, typed in once per caregiver.
+ *
+ * Each of the two or three of them has a code of their own. The code is shown while it is being
+ * typed and never again: once it is stored it is of no further use on this screen, and a field on
+ * a phone is the one place a secret cannot be taken back from.
+ */
+@Composable
+private fun RelayCard(
+    configured: Boolean,
+    url: String,
+    onSetRelay: (String, String) -> Boolean,
+    onForgetRelay: () -> Unit,
+) {
+    var urlInput by remember(url) { mutableStateOf(url.ifBlank { "wss://" }) }
+    var tokenInput by remember { mutableStateOf("") }
+    var complaint by remember { mutableStateOf<String?>(null) }
+
+    SettingsCard(title = "Servidor de la familia", icon = Icons.Default.Cloud) {
+        if (configured) {
+            Text(
+                "Conectado a $url",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.primary,
+            )
+            Spacer(Modifier.height(8.dp))
+            TextButton(onClick = onForgetRelay) { Text("Olvidar este servidor") }
+        } else {
+            Text(
+                "Sin servidor, todo funciona igual pero por SMS, que es más lento y cuesta dinero.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Spacer(Modifier.height(8.dp))
+        OutlinedTextField(
+            value = urlInput,
+            onValueChange = { urlInput = it },
+            label = { Text("Dirección") },
+            placeholder = { Text("wss://...") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Spacer(Modifier.height(8.dp))
+        OutlinedTextField(
+            value = tokenInput,
+            onValueChange = { tokenInput = it },
+            label = { Text("Su código") },
+            singleLine = true,
+            // Hidden while it is typed. The code opens her phone, and a screen in a waiting room
+            // is read by whoever is behind you; once it is stored there is no reason to show it
+            // again, which is why this field empties itself on success.
+            visualTransformation = PasswordVisualTransformation(),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        complaint?.let {
+            Spacer(Modifier.height(4.dp))
+            Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+        }
+        Spacer(Modifier.height(8.dp))
+        Button(
+            onClick = {
+                if (onSetRelay(urlInput, tokenInput)) {
+                    tokenInput = ""
+                    complaint = null
+                } else {
+                    complaint = "Hace falta una dirección wss:// y un código largo."
+                }
+            },
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text("Guardar el servidor")
+        }
+    }
+}
 
 @Composable
 fun SettingsCard(title: String, icon: androidx.compose.ui.graphics.vector.ImageVector, content: @Composable ColumnScope.() -> Unit) {

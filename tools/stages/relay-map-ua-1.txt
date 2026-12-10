@@ -1,0 +1,3 @@
+beheerder-relay-map
+R9
+R9 the map shows streets instead of a 403 tile because the user agent is set in the activity before anything composes a map, rather than in a composition effect that runs after the first tiles have already been requested. Verified by compilation, the unit tests and a cleared tile cache on the emulator.

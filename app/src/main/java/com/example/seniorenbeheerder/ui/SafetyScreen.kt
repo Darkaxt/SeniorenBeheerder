@@ -12,6 +12,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.example.seniorenbeheerder.SeniorenViewModel
+import kotlin.math.roundToInt
 
 import androidx.compose.ui.tooling.preview.Preview
 import com.example.seniorenbeheerder.data.SeniorState
@@ -45,17 +46,23 @@ fun SafetyContent(
             .verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(24.dp)
     ) {
-        Text("Veiligheid & Beveiliging", style = MaterialTheme.typography.headlineMedium)
+        Text("Seguridad", style = MaterialTheme.typography.headlineMedium)
+
+        FallCard(
+            enabled = state.fallDetection,
+            seconds = state.fallSeconds,
+            onSendCommand = onSendCommand,
+        )
 
         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 ToggleRow(
-                    label = "Anti-Scam Modus",
+                    label = "Modo anti-estafa",
                     checked = state.antiScamEnabled,
                     onCheckedChange = { onSendCommand("#VEILIG ${if (it) "AAN" else "UIT"}") }
                 )
                 Text(
-                    "Blokkeert automatisch oproepen van onbekende nummers die niet in de contactenlijst staan.",
+                    "Bloquea las llamadas de números que no están en sus contactos.",
                     style = MaterialTheme.typography.bodySmall
                 )
                 
@@ -65,7 +72,7 @@ fun SafetyContent(
                 ) {
                     Icon(Icons.Default.Block, contentDescription = null)
                     Spacer(Modifier.width(8.dp))
-                    Text("Specifiek nummer blokkeren")
+                    Text("Bloquear un número")
                 }
             }
         }
@@ -73,18 +80,18 @@ fun SafetyContent(
         Card {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 ToggleRow(
-                    label = "Instellingen Vergrendelen",
+                    label = "Bloquear los ajustes",
                     checked = state.settingsLocked,
                     onCheckedChange = { onSendCommand("#SLOT ${if (it) "AAN" else "UIT"}") }
                 )
                 Text(
-                    "Voorkomt dat de senior per ongeluk belangrijke systeeminstellingen wijzigt.",
+                    "Evita que cambie sin querer los ajustes importantes.",
                     style = MaterialTheme.typography.bodySmall
                 )
             }
         }
 
-        Text("Hulp & Welzijn op afstand", style = MaterialTheme.typography.titleMedium)
+        Text("Ayuda a distancia", style = MaterialTheme.typography.titleMedium)
 
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(
@@ -93,7 +100,7 @@ fun SafetyContent(
             ) {
                 Icon(Icons.Default.CheckCircle, contentDescription = null)
                 Spacer(Modifier.width(4.dp))
-                Text("Vraag: 'Gaat het?'")
+                Text("Preguntar: ¿está bien?")
             }
             Button(
                 onClick = { onSendCommand("#SPEAKER") },
@@ -101,11 +108,11 @@ fun SafetyContent(
             ) {
                 Icon(Icons.Default.VolumeUp, contentDescription = null)
                 Spacer(Modifier.width(4.dp))
-                Text("Forceer Luidspreker")
+                Text("Forzar el altavoz")
             }
         }
 
-        Text("Diagnose & Systeem", style = MaterialTheme.typography.titleMedium)
+        Text("Diagnóstico", style = MaterialTheme.typography.titleMedium)
 
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(
@@ -114,7 +121,7 @@ fun SafetyContent(
             ) {
                 Icon(Icons.Default.Shield, contentDescription = null)
                 Spacer(Modifier.width(4.dp))
-                Text("Privacy Status")
+                Text("Permisos")
             }
             Button(
                 onClick = { onSendCommand("#INFO_PLUS") },
@@ -122,7 +129,7 @@ fun SafetyContent(
             ) {
                 Icon(Icons.Default.Info, contentDescription = null)
                 Spacer(Modifier.width(4.dp))
-                Text("Info Plus")
+                Text("Información del sistema")
             }
         }
 
@@ -133,17 +140,17 @@ fun SafetyContent(
         ) {
             Icon(Icons.Default.Call, contentDescription = null)
             Spacer(Modifier.width(8.dp))
-            Text("Details laatste oproep")
+            Text("Última llamada")
         }
 
         // Weergave van resultaten
         state.privacyReport?.let { report ->
             Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer)) {
                 Column(modifier = Modifier.padding(16.dp)) {
-                    Text("Privacy Rapport:", style = MaterialTheme.typography.titleSmall)
+                    Text("Permisos:", style = MaterialTheme.typography.titleSmall)
                     Text(report, style = MaterialTheme.typography.bodyMedium)
                     TextButton(onClick = { onHandleIncomingSms("Privacy Status: ") }, modifier = Modifier.align(Alignment.End)) {
-                        Text("Sluiten")
+                        Text("Cerrar")
                     }
                 }
             }
@@ -152,10 +159,10 @@ fun SafetyContent(
         state.systemInfo?.let { info ->
             Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
                 Column(modifier = Modifier.padding(16.dp)) {
-                    Text("Systeem Informatie:", style = MaterialTheme.typography.titleSmall)
+                    Text("Información del sistema:", style = MaterialTheme.typography.titleSmall)
                     Text(info, style = MaterialTheme.typography.bodyMedium)
                     TextButton(onClick = { onHandleIncomingSms("Info: ") }, modifier = Modifier.align(Alignment.End)) {
-                        Text("Sluiten")
+                        Text("Cerrar")
                     }
                 }
             }
@@ -171,15 +178,15 @@ fun SafetyContent(
         ) {
             Icon(Icons.Default.Warning, contentDescription = null, modifier = Modifier.size(32.dp))
             Spacer(Modifier.width(12.dp))
-            Text("FORCEER SOS NU", style = MaterialTheme.typography.headlineSmall)
+            Text("ACTIVAR SOS AHORA", style = MaterialTheme.typography.headlineSmall)
         }
     }
 
     if (showSosDialog) {
         AlertDialog(
             onDismissRequest = { showSosDialog = false },
-            title = { Text("Bevestig SOS") },
-            text = { Text("Weet u zeker dat u de SOS-modus op afstand wilt activeren? Dit zal noodcontacten waarschuwen en de sirene activeren.") },
+            title = { Text("Confirmar SOS") },
+            text = { Text("¿Seguro que quiere activar el SOS a distancia? Avisará a los contactos de emergencia y hará sonar la sirena.") },
             confirmButton = {
                 Button(
                     onClick = {
@@ -188,12 +195,12 @@ fun SafetyContent(
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
                 ) {
-                    Text("JA, ACTIVEER")
+                    Text("SÍ, ACTIVAR")
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showSosDialog = false }) {
-                    Text("Annuleren")
+                    Text("Cancelar")
                 }
             }
         )
@@ -202,13 +209,13 @@ fun SafetyContent(
     if (showBlockDialog) {
         AlertDialog(
             onDismissRequest = { showBlockDialog = false },
-            title = { Text("Nummer blokkeren") },
+            title = { Text("Bloquear un número") },
             text = {
                 OutlinedTextField(
                     value = blockNumberInput,
                     onValueChange = { blockNumberInput = it },
-                    label = { Text("Telefoonnummer") },
-                    placeholder = { Text("Bijv: 0484123456") }
+                    label = { Text("Número de teléfono") },
+                    placeholder = { Text("Por ejemplo +34600000000") }
                 )
             },
             confirmButton = {
@@ -217,15 +224,81 @@ fun SafetyContent(
                     showBlockDialog = false
                     blockNumberInput = ""
                 }) {
-                    Text("Blokkeer")
+                    Text("Bloquear")
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showBlockDialog = false }) {
-                    Text("Annuleren")
+                    Text("Cancelar")
                 }
             }
         )
+    }
+}
+
+/**
+ * The fall watch.
+ *
+ * Both halves of it are the phone's to report, and until it has, this says so. A switch drawn in
+ * the off position because nobody knows is the one lie that would cost something here: a son would
+ * read it as "it is not watching" and turn it on again, or worse, read an off switch as on.
+ *
+ * The seconds are hers, not his: it is how long she has to press the case and stop the message
+ * going out. Thirty is the owner's choice. Shorter means a woman on the floor is reached sooner;
+ * longer means fewer messages about a phone that slid off the sofa.
+ */
+@Composable
+private fun FallCard(
+    enabled: Boolean?,
+    seconds: Int?,
+    onSendCommand: (String) -> Unit,
+) {
+    SettingsCard(title = "Aviso de caída", icon = Icons.Default.Accessibility) {
+        if (enabled == null) {
+            Text(
+                "El teléfono todavía no ha dicho si está vigilando las caídas.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = { onSendCommand("#VAL AAN") }, modifier = Modifier.weight(1f)) {
+                    Text("Activar")
+                }
+                OutlinedButton(onClick = { onSendCommand("#VAL UIT") }, modifier = Modifier.weight(1f)) {
+                    Text("Desactivar")
+                }
+            }
+        } else {
+            ToggleRow(
+                label = "Vigilar las caídas",
+                checked = enabled,
+                onCheckedChange = { onSendCommand("#VAL ${if (it) "AAN" else "UIT"}") },
+            )
+            Text(
+                "Si el teléfono nota una caída fuerte y luego nada se mueve, avisa por mensaje a " +
+                    "Luís Alberto y a Tomas. No llama a nadie.",
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
+
+        if (seconds != null) {
+            var localSeconds by remember(seconds) { mutableStateOf(seconds.toFloat()) }
+            Spacer(Modifier.height(16.dp))
+            Text("Tiempo para anular: ${localSeconds.roundToInt()} segundos")
+            Slider(
+                value = localSeconds,
+                onValueChange = { localSeconds = it },
+                onValueChangeFinished = { onSendCommand("#VAL ${localSeconds.roundToInt()}") },
+                valueRange = 10f..90f,
+                steps = 15,
+            )
+            Text(
+                "Lo que ella tiene para tocar el estuche y decir que está bien antes de que salga " +
+                    "el mensaje.",
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
     }
 }
 
@@ -237,6 +310,8 @@ fun SafetyPreview() {
             state = SeniorState(
                 antiScamEnabled = true,
                 settingsLocked = false,
+                fallDetection = true,
+                fallSeconds = 30,
                 privacyReport = "GPS: OK\nSMS: OK\nBEL: NEE"
             ),
             onSendCommand = {},

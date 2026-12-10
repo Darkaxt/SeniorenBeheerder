@@ -6,19 +6,27 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import com.example.seniorenbeheerder.data.SeniorState
+import com.example.seniorenbeheerder.relay.RelayConfig
+import com.example.seniorenbeheerder.relay.RelayLink
+import com.example.seniorenbeheerder.relay.RelayMessages
 import com.example.seniorenbeheerder.sms.SmsSender
 import com.example.seniorenbeheerder.sms.applyLegacyReply
 
-class SeniorenViewModel(context: Context) : ViewModel() {
-    private val prefs = context.getSharedPreferences("senioren_beheerder", Context.MODE_PRIVATE)
+class SeniorenViewModel(context: Context) : ViewModel(), RelayLink.Listener {
+    private val app = context.applicationContext
+    private val prefs = app.getSharedPreferences("senioren_beheerder", Context.MODE_PRIVATE)
 
-    var state by mutableStateOf(SeniorState(
-        phoneNumber = prefs.getString("phone_number", "") ?: "",
-        isPrivacyAccepted = prefs.getBoolean("privacy_accepted", false)
-    ))
+    var state by mutableStateOf(
+        SeniorState(
+            phoneNumber = prefs.getString("phone_number", "") ?: "",
+            isPrivacyAccepted = prefs.getBoolean("privacy_accepted", false),
+            isRelayConfigured = RelayConfig.isConfigured(app),
+        )
+    )
         private set
 
-    private val smsSender = SmsSender(context)
+    private val smsSender = SmsSender(app)
+    private val link = RelayLink(app, smsSender).apply { phoneNumber = state.phoneNumber }
 
     fun acceptPrivacy() {
         state = state.copy(isPrivacyAccepted = true)
@@ -27,14 +35,95 @@ class SeniorenViewModel(context: Context) : ViewModel() {
 
     fun updatePhoneNumber(number: String) {
         state = state.copy(phoneNumber = number)
+        link.phoneNumber = number
         prefs.edit().putString("phone_number", number).apply()
     }
 
+    /**
+     * Point this caregiver's app at the family's relay. Returns false for an address that is not
+     * `wss://` or a token too short to be one, which is the whole of the validation there is:
+     * the relay itself is the only thing that can say whether a token is right, and it says so
+     * by refusing the handshake.
+     */
+    fun setRelay(url: String, token: String): Boolean {
+        val stored = RelayConfig.set(app, url, token)
+        state = state.copy(isRelayConfigured = RelayConfig.isConfigured(app))
+        if (stored) {
+            link.close()
+            link.open(this)
+        }
+        return stored
+    }
+
+    fun forgetRelay() {
+        link.close()
+        RelayConfig.clear(app)
+        state = state.copy(isRelayConfigured = false, link = RelayLink.Status.OFF, isPhoneOnline = false)
+    }
+
+    fun relayUrl(): String = RelayConfig.url(app).orEmpty()
+
+    /** Called when a screen comes to the front: the socket is open only while someone is looking. */
+    fun connect() = link.open(this)
+
+    fun disconnect() = link.close()
+
+    fun refresh() = link.refresh()
+
     fun sendCommand(command: String) {
-        state = state.copy(isSyncing = smsSender.sendSms(state.phoneNumber, command))
+        val outcome = link.send(command)
+        state = state.copy(isSyncing = true, notice = outcome)
     }
 
     fun handleIncomingSms(body: String) {
         state = applyLegacyReply(state, body)
+    }
+
+    fun dismissNotice() {
+        state = state.copy(notice = null)
+    }
+
+    // --- RelayLink.Listener -------------------------------------------------------------------
+
+    override fun onStatus(status: RelayLink.Status, phoneOnline: Boolean) {
+        state = state.copy(link = status, isPhoneOnline = phoneOnline)
+    }
+
+    override fun onState(reported: RelayMessages.PhoneState) {
+        state = state.copy(
+            hasState = true,
+            isSyncing = false,
+            lastSeen = reported.at,
+            batteryLevel = reported.battery ?: state.batteryLevel,
+            isCharging = reported.charging ?: state.isCharging,
+            volumeLevel = reported.ringer ?: state.volumeLevel,
+            isSilentMode = reported.silent ?: state.isSilentMode,
+            doNotDisturb = reported.dnd ?: state.doNotDisturb,
+            latitude = reported.lat ?: state.latitude,
+            longitude = reported.lon ?: state.longitude,
+            accuracyMetres = reported.accuracyMetres ?: state.accuracyMetres,
+            fixAgeSeconds = reported.fixAgeSeconds ?: state.fixAgeSeconds,
+            fallDetection = reported.fallDetection ?: state.fallDetection,
+            fallSeconds = reported.fallSeconds ?: state.fallSeconds,
+            // Not `?:` -- an absent radius is the phone saying there is no circle, and keeping the
+            // old one would show a zone that has just been removed.
+            quietRadiusMetres = if (reported.fresh) reported.quietRadiusMetres else state.quietRadiusMetres,
+            inQuietZone = if (reported.fresh) reported.inQuietZone else state.inQuietZone,
+        )
+    }
+
+    override fun onReply(text: String) {
+        // The same parser the SMS path uses, because the two transports deliberately carry the
+        // same words. One vocabulary, one place where it is understood.
+        state = applyLegacyReply(state, text).copy(lastReply = text, isSyncing = false)
+    }
+
+    override fun onNotice(text: String) {
+        state = state.copy(notice = text)
+    }
+
+    override fun onCleared() {
+        link.close()
+        super.onCleared()
     }
 }

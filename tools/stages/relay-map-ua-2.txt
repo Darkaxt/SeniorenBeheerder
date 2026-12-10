@@ -1,0 +1,3 @@
+beheerder-relay-map-2
+R10
+R10 the map user agent is set again immediately before the map view is created and is written to the log once, so the value the tile requests actually carry can be read rather than assumed. Diagnostic for the 403 tiles that survived setting it in the activity.

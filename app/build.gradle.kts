@@ -49,7 +49,7 @@ android {
             applicationIdSuffix = ".debug"
             versionNameSuffix = "-dev"
             manifestPlaceholders["beheerderAppLabel"] = "@string/app_name_debug"
-            resValue("string", "app_name_debug", "Senioren Beheerder (test)")
+            resValue("string", "app_name_debug", "Cuidar (prueba)")
         }
     }
     compileOptions {
@@ -74,7 +74,11 @@ dependencies {
     implementation(libs.androidx.compose.material3.adaptive.navigation.suite)
     implementation(libs.androidx.compose.material.icons.extended)
     implementation("org.osmdroid:osmdroid-android:6.1.18")
+    // The relay. One WebSocket, opened while a caregiver is looking at the screen.
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
     testImplementation(libs.junit)
+    // The real org.json, so the protocol tests exercise the parser rather than android.jar stubs.
+    testImplementation("org.json:json:20240303")
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.espresso.core)
     androidTestImplementation(platform(libs.androidx.compose.bom))

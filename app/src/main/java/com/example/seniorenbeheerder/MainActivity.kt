@@ -52,6 +52,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import com.example.seniorenbeheerder.ui.MAP_USER_AGENT
 import org.osmdroid.config.Configuration
 import com.example.seniorenbeheerder.sms.SmsReceiver
 import com.example.seniorenbeheerder.ui.DashboardScreen
@@ -66,20 +67,46 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         viewModel = SeniorenViewModel(this)
-        
+
+        // Before anything can compose a map. osmdroid's default user agent is the package name,
+        // and OpenStreetMap answers a package-name user agent -- "com.example." above all -- with
+        // a tile that reads "403 Access blocked" instead of the street she is on. Confirmed from
+        // this machine: the same tile URL returns a map for our own name and the blocked image
+        // for the package name.
+        //
+        // It has to be saved, and saved into the default preference file, because setting the
+        // value in memory does not survive: constructing a MapView makes osmdroid reload its
+        // configuration from PreferenceManager's default file, and that reload reads the stored
+        // name -- falling back to the package name when nothing is stored. Writing our name
+        // there is what makes every later reload harmless.
+        // "<package>_preferences" by hand: that is the file PreferenceManager's default points
+        // at, and naming it spares the app a preference library it has no other use for.
+        val mapPreferences = getSharedPreferences("${packageName}_preferences", Context.MODE_PRIVATE)
+        Configuration.getInstance().load(this, mapPreferences)
+        Configuration.getInstance().userAgentValue = MAP_USER_AGENT
+        Configuration.getInstance().save(this, mapPreferences)
+
         enableEdgeToEdge()
         setContent {
-            val context = LocalContext.current
-            LaunchedEffect(Unit) {
-                Configuration.getInstance().userAgentValue = "SeniorenBeheerder/1.0"
-                Configuration.getInstance().load(context, context.getSharedPreferences("osmdroid", Context.MODE_PRIVATE))
-            }
             SeniorenBeheerderTheme {
                 SetupHandler(viewModel)
                 SmsListener(viewModel)
                 SeniorenBeheerderApp(viewModel)
             }
         }
+    }
+
+    // The socket lives only while a son is actually looking at the screen. Her phone cannot afford
+    // a standing connection and neither, really, can his: live updates are worth something only
+    // while someone is reading them, and the doorbell SMS covers everything else.
+    override fun onStart() {
+        super.onStart()
+        viewModel.connect()
+    }
+
+    override fun onStop() {
+        viewModel.disconnect()
+        super.onStop()
     }
 }
 
@@ -99,7 +126,7 @@ fun SetupHandler(viewModel: SeniorenViewModel) {
     ) { permissions ->
         val allGranted = permissions.values.all { it }
         if (!allGranted) {
-            Toast.makeText(context, "Machtigingen zijn essentieel voor de werking van de app.", Toast.LENGTH_LONG).show()
+            Toast.makeText(context, "Sin estos permisos la aplicación no puede funcionar.", Toast.LENGTH_LONG).show()
         }
         // Check phone number after permissions
         if (viewModel.state.phoneNumber.isEmpty()) {
@@ -124,18 +151,18 @@ fun SetupHandler(viewModel: SeniorenViewModel) {
     if (showPrivacyDialog) {
         AlertDialog(
             onDismissRequest = { },
-            title = { Text("Privacy & GDPR", fontWeight = FontWeight.Bold) },
+            title = { Text("Privacidad", fontWeight = FontWeight.Bold) },
             text = {
                 Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                     Text(
-                        "Welkom bij Senioren Beheerder. Wij hechten grote waarde aan uw privacy en die van de senior.",
+                        "Esta aplicación es para cuidar de ella. Sus datos y los de ella se quedan en la familia.",
                         fontWeight = FontWeight.Bold
                     )
                     Spacer(modifier = Modifier.height(8.dp))
-                    Text("1. Gegevens: Uw ingevulde nummer staat lokaal op uw toestel. Zorggegevens kunnen via gewone sms worden uitgewisseld.")
-                    Text("2. SMS: De app gebruikt gewone sms via uw provider. Uw provider kan kosten aanrekenen.")
-                    Text("3. Locatie: Een locatieantwoord of SOS-bericht kan een positie op de kaart tonen. De OpenStreetMap-kaartprovider ontvangt tegelverzoeken voor het getoonde gebied.")
-                    Text("4. Rechten: U kunt uw gegevens op elk moment wissen door de app-gegevens te wissen in de instellingen.")
+                    Text("1. Datos: el número que escriba se queda en este teléfono. Lo demás viaja por SMS o por el servidor de la familia.")
+                    Text("2. SMS: la aplicación usa SMS normales de su operadora, que puede cobrarlos.")
+                    Text("3. Ubicación: una respuesta de posición o un SOS puede mostrarse en el mapa. OpenStreetMap recibe la petición de los trozos de mapa que se ven.")
+                    Text("4. Sus derechos: puede borrarlo todo borrando los datos de la aplicación en los ajustes del teléfono.")
                 }
             },
             confirmButton = {
@@ -143,7 +170,7 @@ fun SetupHandler(viewModel: SeniorenViewModel) {
                     viewModel.acceptPrivacy()
                     showPrivacyDialog = false
                 }) {
-                    Text("Ik ga akkoord")
+                    Text("De acuerdo")
                 }
             }
         )
@@ -152,14 +179,14 @@ fun SetupHandler(viewModel: SeniorenViewModel) {
     if (showPermissionDialog) {
         AlertDialog(
             onDismissRequest = { },
-            title = { Text("Machtigingen Nodig", fontWeight = FontWeight.Bold) },
-            text = { Text("Voor een goede werking heeft deze app toegang nodig tot SMS (lezen/verzenden) en meldingen. Dit is nodig om de senior op afstand te beheren.") },
+            title = { Text("Hacen falta permisos", fontWeight = FontWeight.Bold) },
+            text = { Text("La aplicación necesita leer y enviar SMS para hablar con su teléfono cuando no hay internet.") },
             confirmButton = {
                 Button(onClick = {
                     launcher.launch(requiredPermissions.toTypedArray())
                     showPermissionDialog = false
                 }) {
-                    Text("Machtigingen Geven")
+                    Text("Dar permisos")
                 }
             }
         )
@@ -169,16 +196,16 @@ fun SetupHandler(viewModel: SeniorenViewModel) {
         var tempNumber by remember { mutableStateOf("") }
         AlertDialog(
             onDismissRequest = { /* Don't dismiss without action */ },
-            title = { Text("Telefoonnummer Instellen", fontWeight = FontWeight.Bold) },
+            title = { Text("Número de su teléfono", fontWeight = FontWeight.Bold) },
             text = {
                 Column {
-                    Text("Voer het telefoonnummer in van de senior die u wilt beheren.")
+                    Text("Escriba el número del teléfono que va a cuidar.")
                     Spacer(modifier = Modifier.height(16.dp))
                     OutlinedTextField(
                         value = tempNumber,
                         onValueChange = { tempNumber = it },
-                        label = { Text("Telefoonnummer") },
-                        placeholder = { Text("+316...") },
+                        label = { Text("Número de teléfono") },
+                        placeholder = { Text("+34600...") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
@@ -192,11 +219,11 @@ fun SetupHandler(viewModel: SeniorenViewModel) {
                             viewModel.updatePhoneNumber(tempNumber)
                             showPhoneSetupDialog = false
                         } else {
-                            Toast.makeText(context, "Voer een geldig nummer in", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, "Escriba un número válido", Toast.LENGTH_SHORT).show()
                         }
                     }
                 ) {
-                    Text("Opslaan")
+                    Text("Guardar")
                 }
             }
         )
@@ -250,8 +277,8 @@ fun SeniorenBeheerderApp(viewModel: SeniorenViewModel) {
 }
 
 enum class AppDestinations(val label: String, val icon: ImageVector) {
-    DASHBOARD("Dashboard", Icons.Default.Home),
-    ZORG("Zorg", Icons.Default.DateRange),
-    INSTELLINGEN("Instellingen", Icons.Default.Settings),
-    VEILIGHEID("Veiligheid", Icons.Default.Lock)
+    DASHBOARD("Inicio", Icons.Default.Home),
+    ZORG("Cuidados", Icons.Default.DateRange),
+    INSTELLINGEN("Ajustes", Icons.Default.Settings),
+    VEILIGHEID("Seguridad", Icons.Default.Lock)
 }

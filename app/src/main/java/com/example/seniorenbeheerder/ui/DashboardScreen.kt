@@ -22,12 +22,45 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.viewinterop.AndroidView
 import com.example.seniorenbeheerder.SeniorenViewModel
 import com.example.seniorenbeheerder.data.SeniorState
+import com.example.seniorenbeheerder.relay.RelayLink
 import com.example.seniorenbeheerder.ui.theme.SeniorenBeheerderTheme
 
-import org.osmdroid.tileprovider.tilesource.TileSourceFactory
+import org.osmdroid.config.Configuration
+import org.osmdroid.tileprovider.tilesource.TileSourcePolicy
+import org.osmdroid.tileprovider.tilesource.XYTileSource
 import org.osmdroid.util.GeoPoint
 import org.osmdroid.views.MapView
 import org.osmdroid.views.overlay.Marker
+
+/**
+ * What this app calls itself to OpenStreetMap's tile servers.
+ *
+ * Anything but the package name. Their servers are volunteer-run and they block the osmdroid
+ * default, which is the application id -- and `com.example.` doubly so.
+ */
+const val MAP_USER_AGENT = "CuidarFamilia/1.0"
+
+/**
+ * OpenStreetMap's standard tiles, under a policy that sends [MAP_USER_AGENT].
+ *
+ * osmdroid's own MAPNIK source carries the "normalized user agent" flag. With it, every tile
+ * request ignores the configured user agent and sends "<application id>/<version code>" instead,
+ * which here is "com.example.seniorenbeheerder.debug/1". OpenStreetMap blocks that and answers each
+ * tile with a "403 Access blocked" picture. This source keeps MAPNIK's other limits (two
+ * downloads at a time, no bulk or preventive fetching) and drops only that flag.
+ *
+ * It has its own name so that blocked tiles cached under "Mapnik" are never shown again.
+ */
+val OSM_TILES = XYTileSource(
+    "CuidarOSM", 0, 19, 256, ".png",
+    arrayOf("https://tile.openstreetmap.org/"),
+    "© OpenStreetMap contributors",
+    TileSourcePolicy(
+        2,
+        TileSourcePolicy.FLAG_NO_BULK or TileSourcePolicy.FLAG_NO_PREVENTIVE or
+            TileSourcePolicy.FLAG_USER_AGENT_MEANINGFUL
+    )
+)
 
 @Composable
 fun DashboardScreen(viewModel: SeniorenViewModel, modifier: Modifier = Modifier) {
@@ -36,6 +69,8 @@ fun DashboardScreen(viewModel: SeniorenViewModel, modifier: Modifier = Modifier)
         onUpdatePhoneNumber = viewModel::updatePhoneNumber,
         onSendCommand = viewModel::sendCommand,
         onHandleIncomingSms = viewModel::handleIncomingSms,
+        onRefresh = viewModel::refresh,
+        onDismissNotice = viewModel::dismissNotice,
         modifier = modifier
     )
 }
@@ -46,6 +81,8 @@ fun DashboardContent(
     onUpdatePhoneNumber: (String) -> Unit,
     onSendCommand: (String) -> Unit,
     onHandleIncomingSms: (String) -> Unit,
+    onRefresh: () -> Unit = {},
+    onDismissNotice: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var showPhoneDialog by remember { mutableStateOf(false) }
@@ -61,7 +98,6 @@ fun DashboardContent(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(20.dp)
     ) {
-        // High-end Header
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -76,12 +112,12 @@ fun DashboardContent(
             ) {
                 Column {
                     Text(
-                        "Beheer van Senior",
+                        "Su teléfono",
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.primary
                     )
                     Text(
-                        text = if (state.phoneNumber.isBlank()) "Niet ingesteld" else state.phoneNumber,
+                        text = if (state.phoneNumber.isBlank()) "Sin configurar" else state.phoneNumber,
                         style = MaterialTheme.typography.headlineSmall,
                         fontWeight = FontWeight.Bold
                     )
@@ -94,16 +130,40 @@ fun DashboardContent(
                             contentColor = MaterialTheme.colorScheme.primary
                         )
                     ) {
-                        Icon(Icons.Default.Edit, contentDescription = "Bewerken")
+                        Icon(Icons.Default.Edit, contentDescription = "Editar")
                     }
                     Spacer(Modifier.width(8.dp))
                     Button(
-                        onClick = { onSendCommand("#STATUS") },
+                        onClick = {
+                            // Connected: the relay already knows the last state, and asking for
+                            // it does not wake her phone. Not connected: the old way, by SMS.
+                            if (state.link == RelayLink.Status.ONLINE) onRefresh() else onSendCommand("#STATUS")
+                        },
                         shape = RoundedCornerShape(12.dp)
                     ) {
                         Icon(Icons.Default.Sync, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
-                        Text("Sync")
+                        Text("Mirar")
+                    }
+                }
+            }
+        }
+
+        LinkRow(state)
+
+        state.notice?.let { notice ->
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.secondaryContainer
+            ) {
+                Row(
+                    modifier = Modifier.padding(start = 16.dp, top = 8.dp, bottom = 8.dp, end = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(notice, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                    IconButton(onClick = onDismissNotice) {
+                        Icon(Icons.Default.Close, contentDescription = "Cerrar", modifier = Modifier.size(18.dp))
                     }
                 }
             }
@@ -119,38 +179,47 @@ fun DashboardContent(
             )
         }
 
-        // Stats Grid
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             StatusCard(
-                "Batterij",
-                "${state.batteryLevel}%",
+                "Batería",
+                if (state.hasState || state.batteryLevel > 0) {
+                    "${state.batteryLevel}%" + if (state.isCharging == true) " ⚡" else ""
+                } else "—",
                 if (state.batteryLevel > 20) Icons.Outlined.BatteryFull else Icons.Outlined.BatteryAlert,
-                if (state.batteryLevel > 20) MaterialTheme.colorScheme.primary else Color.Red,
+                if (state.batteryLevel > 20 || !state.hasState) MaterialTheme.colorScheme.primary else Color.Red,
                 Modifier.weight(1f)
             )
             StatusCard(
-                "Netwerk",
-                "Signaal",
-                Icons.Outlined.NetworkCheck,
-                MaterialTheme.colorScheme.secondary,
+                "Timbre",
+                when {
+                    state.isSilentMode -> "Silencio"
+                    state.hasState || state.volumeLevel > 0 -> "${state.volumeLevel}/15"
+                    else -> "—"
+                },
+                if (state.isSilentMode) Icons.Outlined.VolumeOff else Icons.Outlined.VolumeUp,
+                if (state.isSilentMode) Color.Red else MaterialTheme.colorScheme.tertiary,
                 Modifier.weight(1f),
-                onClick = { onSendCommand("#NETWERK") }
+                onClick = { onSendCommand("#VOLUME 10") }
             )
             StatusCard(
-                "Volume",
-                "${state.volumeLevel}/15",
-                Icons.Outlined.VolumeUp,
-                MaterialTheme.colorScheme.tertiary,
+                "No molestar",
+                when (state.doNotDisturb) {
+                    null -> "—"
+                    "off" -> "No"
+                    else -> state.doNotDisturb.replaceFirstChar { it.uppercase() }
+                },
+                Icons.Outlined.Bedtime,
+                if (state.doNotDisturb != null && state.doNotDisturb != "off") Color.Red
+                else MaterialTheme.colorScheme.secondary,
                 Modifier.weight(1f)
             )
         }
 
-        // Section: Location
-        SectionHeader("Locatie & Veiligheid")
-        
+        SectionHeader("Dónde está")
+
         if (state.latitude != null && state.longitude != null) {
             val geoPoint = GeoPoint(state.latitude, state.longitude)
             Card(
@@ -165,15 +234,19 @@ fun DashboardContent(
                     AndroidView(
                         factory = { context ->
                             MapView(context).apply {
-                                setTileSource(TileSourceFactory.MAPNIK)
+                                // After the constructor, not before it: building a MapView makes
+                                // osmdroid reload its configuration. OSM_TILES then sends this
+                                // value; see there for why MAPNIK would not.
+                                Configuration.getInstance().userAgentValue = MAP_USER_AGENT
+                                setTileSource(OSM_TILES)
                                 setMultiTouchControls(true)
                                 controller.setZoom(16.0)
                                 controller.setCenter(geoPoint)
-                                
+
                                 val marker = Marker(this)
                                 marker.position = geoPoint
                                 marker.setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM)
-                                marker.title = "Locatie Senior"
+                                marker.title = "Su posición"
                                 overlays.add(marker)
 
                                 setOnTouchListener { v, _ ->
@@ -190,7 +263,7 @@ fun DashboardContent(
                         },
                         modifier = Modifier.fillMaxSize()
                     )
-                    
+
                     Surface(
                         modifier = Modifier
                             .align(Alignment.TopEnd)
@@ -200,61 +273,99 @@ fun DashboardContent(
                         tonalElevation = 4.dp
                     ) {
                         IconButton(onClick = { onHandleIncomingSms("Locatie: ") }) {
-                            Icon(Icons.Default.Close, contentDescription = "Sluiten", modifier = Modifier.size(20.dp))
+                            Icon(Icons.Default.Close, contentDescription = "Cerrar", modifier = Modifier.size(20.dp))
                         }
                     }
                 }
             }
+            // A pin without its age is a lie: it looks the same a minute old and an hour old.
+            Text(
+                text = pinAge(state),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.fillMaxWidth()
+            )
+            OutlinedActionTile(
+                title = "Pedir una posición nueva",
+                subtitle = "Enciende el GPS del teléfono una vez",
+                icon = Icons.Outlined.MyLocation,
+                onClick = { onSendCommand("#WAAR") }
+            )
         } else {
             OutlinedActionTile(
-                title = "Locatie Opvragen",
-                subtitle = "Vraag de huidige GPS positie op",
+                title = "Pedir su posición",
+                subtitle = "Enciende el GPS del teléfono una vez",
                 icon = Icons.Outlined.LocationOn,
                 onClick = { onSendCommand("#WAAR") }
             )
         }
 
-        // Quick Actions
-        SectionHeader("Directe Interactie")
+        SectionHeader("Hablar con ella")
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             ModernActionButton(
-                text = "Roepen",
-                icon = Icons.Outlined.NotificationsActive,
+                text = "Que me llame",
+                icon = Icons.Outlined.Call,
                 containerColor = MaterialTheme.colorScheme.primaryContainer,
                 contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                 modifier = Modifier.weight(1f),
-                onClick = { onSendCommand("LAUN_ZOEK") }
+                onClick = { onSendCommand("#BEL_TERUG") }
             )
             ModernActionButton(
-                text = "Bel mij",
-                icon = Icons.Outlined.Call,
+                text = "Abrir WhatsApp",
+                icon = Icons.Outlined.Chat,
                 containerColor = MaterialTheme.colorScheme.secondaryContainer,
                 contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                 modifier = Modifier.weight(1f),
-                onClick = { onSendCommand("#BEL_TERUG") }
+                onClick = { onSendCommand("#OPEN WhatsApp") }
             )
         }
+        ModernActionButton(
+            text = "Hacer sonar el teléfono",
+            icon = Icons.Outlined.NotificationsActive,
+            containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+            contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+            modifier = Modifier.fillMaxWidth(),
+            onClick = { onSendCommand("LAUN_ZOEK") }
+        )
 
-        // Tools Card
+        state.lastReply?.let { reply ->
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = CardDefaults.outlinedCardBorder()
+            ) {
+                Column(Modifier.padding(16.dp)) {
+                    Text(
+                        "Última respuesta del teléfono",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Text(reply, style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+        }
+
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(24.dp),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
         ) {
             Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                Text("Hulpmiddelen", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                
+                Text("Herramientas", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Outlined.Lightbulb, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                    Text("Zaklamp", modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-                    
+                    Text("Linterna", modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+
                     Row {
                         FilledTonalIconButton(onClick = { onSendCommand("#LAMP AAN") }) {
-                            Icon(Icons.Default.FlashlightOn, contentDescription = "Aan")
+                            Icon(Icons.Default.FlashlightOn, contentDescription = "Encender")
                         }
                         Spacer(Modifier.width(4.dp))
                         FilledTonalIconButton(onClick = { onSendCommand("#LAMP UIT") }) {
-                            Icon(Icons.Default.FlashlightOff, contentDescription = "Uit")
+                            Icon(Icons.Default.FlashlightOff, contentDescription = "Apagar")
                         }
                     }
                 }
@@ -262,19 +373,19 @@ fun DashboardContent(
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Bericht op scherm", style = MaterialTheme.typography.bodyMedium)
+                    Text("Mensaje en su pantalla", style = MaterialTheme.typography.bodyMedium)
                     OutlinedTextField(
                         value = popupMessage,
                         onValueChange = { popupMessage = it },
                         modifier = Modifier.fillMaxWidth(),
-                        placeholder = { Text("Typ een bericht voor de senior...") },
+                        placeholder = { Text("Escriba un mensaje para ella...") },
                         shape = RoundedCornerShape(12.dp),
                         trailingIcon = {
-                            IconButton(onClick = { 
+                            IconButton(onClick = {
                                 onSendCommand("#BERICHT $popupMessage")
                                 popupMessage = ""
                             }) {
-                                Icon(Icons.Default.Send, contentDescription = "Verstuur", tint = MaterialTheme.colorScheme.primary)
+                                Icon(Icons.Default.Send, contentDescription = "Enviar", tint = MaterialTheme.colorScheme.primary)
                             }
                         }
                     )
@@ -285,16 +396,15 @@ fun DashboardContent(
         Spacer(Modifier.height(20.dp))
     }
 
-    // Dialogs (unchanged logic, updated visuals)
     if (showPhoneDialog) {
         AlertDialog(
             onDismissRequest = { showPhoneDialog = false },
-            title = { Text("Instellen telefoonnummer") },
+            title = { Text("Número de teléfono") },
             text = {
                 OutlinedTextField(
                     value = phoneNumberInput,
                     onValueChange = { phoneNumberInput = it },
-                    label = { Text("Telefoonnummer Senior") },
+                    label = { Text("Su número") },
                     shape = RoundedCornerShape(12.dp)
                 )
             },
@@ -303,16 +413,62 @@ fun DashboardContent(
                     onUpdatePhoneNumber(phoneNumberInput)
                     showPhoneDialog = false
                 }) {
-                    Text("Opslaan")
+                    Text("Guardar")
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showPhoneDialog = false }) {
-                    Text("Annuleren")
+                    Text("Cancelar")
                 }
             }
         )
     }
+}
+
+/**
+ * Two facts, in the order a worried son wants them: can this app reach the family's server at
+ * all, and is her phone awake right now. The second is normal to be "no": her phone sleeps on
+ * purpose, and a command sent to a sleeping phone still arrives, just with a text to wake it.
+ */
+@Composable
+private fun LinkRow(state: SeniorState) {
+    val (text, colour) = when {
+        !state.isRelayConfigured -> "Servidor sin configurar — todo irá por SMS" to MaterialTheme.colorScheme.onSurfaceVariant
+        state.link == RelayLink.Status.ONLINE && state.isPhoneOnline -> "Servidor conectado · su teléfono despierto" to MaterialTheme.colorScheme.primary
+        state.link == RelayLink.Status.ONLINE -> "Servidor conectado · su teléfono dormido" to MaterialTheme.colorScheme.primary
+        state.link == RelayLink.Status.CONNECTING -> "Conectando con el servidor..." to MaterialTheme.colorScheme.onSurfaceVariant
+        state.link == RelayLink.Status.FAILED -> "El servidor no nos acepta" to Color.Red
+        else -> "Sin conexión con el servidor — todo irá por SMS" to MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .size(10.dp)
+                .clip(CircleShape)
+                .background(colour)
+        )
+        Text(text, style = MaterialTheme.typography.bodySmall, color = colour)
+    }
+}
+
+private fun pinAge(state: SeniorState): String {
+    val age = state.fixAgeSeconds
+    val accuracy = state.accuracyMetres
+    val when_ = when {
+        age == null -> "Antigüedad desconocida"
+        age < 60 -> "Hace menos de un minuto"
+        // The singular is worth its own line. "Hace 1 minutos" is the kind of thing that makes a
+        // worried person stop trusting the rest of the screen.
+        age < 120 -> "Hace un minuto"
+        age < 3600 -> "Hace ${age / 60} minutos"
+        age < 7200 -> "Hace una hora"
+        else -> "Hace ${age / 3600} horas"
+    }
+    return if (accuracy == null) when_ else "$when_ · precisión ${accuracy} m"
 }
 
 @Composable
@@ -406,9 +562,15 @@ fun DashboardPreview() {
     SeniorenBeheerderTheme {
         DashboardContent(
             state = SeniorState(
-                phoneNumber = "+31612345678",
+                phoneNumber = "+34600000000",
                 batteryLevel = 85,
-                volumeLevel = 10
+                volumeLevel = 10,
+                hasState = true,
+                isCharging = true,
+                doNotDisturb = "off",
+                fixAgeSeconds = 180,
+                accuracyMetres = 22,
+                link = RelayLink.Status.ONLINE,
             ),
             onUpdatePhoneNumber = {},
             onSendCommand = {},

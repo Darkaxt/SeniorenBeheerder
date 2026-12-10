@@ -1,0 +1,3 @@
+beheerder-relay-polish
+R5,R6,R7,R8
+R5 the map loads its tiles again because the user agent is set after osmdroid reads its stored configuration rather than before, R6 the caregiver code is hidden while it is typed and the field empties itself once it is stored, R7 the ringer card shows a dash instead of a false zero before any state has arrived, R8 a one minute old position reads as one minute. All four were seen on the emulator against the live relay; the fixes are verified by compilation and the unit tests here and by a second emulator run.
