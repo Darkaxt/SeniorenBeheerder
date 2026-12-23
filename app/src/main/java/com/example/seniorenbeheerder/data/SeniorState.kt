@@ -55,4 +55,6 @@ data class SeniorState(
     val book: List<RelayMessages.BookEntry>? = null,
     val blocked: List<String>? = null,
     val alarms: List<RelayMessages.Alarm>? = null,
+    /** What the relay keeps for her phone and the phone has not confirmed. */
+    val waiting: List<RelayMessages.Pending> = emptyList(),
 )

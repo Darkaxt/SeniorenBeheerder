@@ -1,0 +1,3 @@
+pending-edits
+P1,P2,P3
+Contacts screen shows unconfirmed edits from the relay waiting list, photos sent from the main thread, wake-up SMS notice says unconfirmed, list-edit words pinned to the file shared with the relay

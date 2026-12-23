@@ -40,6 +40,8 @@ class RelayLink(private val context: Context, private val sms: SmsSender) {
         fun onStatus(status: Status, phoneOnline: Boolean)
         fun onState(state: RelayMessages.PhoneState)
         fun onReply(text: String)
+        /** What the relay still keeps for the phone, unconfirmed. */
+        fun onWaiting(items: List<RelayMessages.Pending>)
         /** Something worth a line on the screen: the doorbell rang, the relay refused us. */
         fun onNotice(text: String)
     }
@@ -103,6 +105,7 @@ class RelayLink(private val context: Context, private val sms: SmsSender) {
         socket?.close(1000, "done")
         socket = null
         unanswered.clear()
+        waitingPhoto = null
         listener = null
         phoneOnline = false
         status = Status.OFF
@@ -189,6 +192,7 @@ class RelayLink(private val context: Context, private val sms: SmsSender) {
                     report(Status.ONLINE)
                 }
                 is RelayMessages.Incoming.State -> main.post { listener?.onState(message.state) }
+                is RelayMessages.Incoming.Waiting -> main.post { listener?.onWaiting(message.items) }
                 is RelayMessages.Incoming.Reply -> {
                     unanswered.remove(message.id)
                     main.post { listener?.onReply(message.text) }

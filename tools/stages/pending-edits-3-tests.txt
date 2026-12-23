@@ -1,0 +1,3 @@
+pending-edits-3
+P1,P2,P3
+Audit fix: a saved contact is removed by its id padded to six digits, exact on the first delivery and harmless on a repeat

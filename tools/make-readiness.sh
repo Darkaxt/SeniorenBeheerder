@@ -32,6 +32,12 @@ case "$RECONCILIATION" in
   *'"'*|*'\'*) echo "reconciliation must not contain quotes or backslashes" >&2; exit 1;;
 esac
 
+# The list-edit words are one contract with the relay: the two copies must be the same file.
+RELAY_WORDS="the relay project/tests/list_edits.txt"
+if [ -f "$RELAY_WORDS" ] && ! cmp -s "$RELAY_WORDS" app/src/test/resources/list_edits.txt; then
+  echo "list_edits.txt differs from the relay's copy" >&2; exit 1
+fi
+
 mapfile -t FILES < <(
   {
     printf '%s\n' \

@@ -29,6 +29,7 @@ import androidx.compose.material.icons.filled.Contacts
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
@@ -58,6 +59,7 @@ import com.example.seniorenbeheerder.SeniorenViewModel
 import com.example.seniorenbeheerder.data.SeniorState
 import com.example.seniorenbeheerder.relay.ContactPhotos
 import com.example.seniorenbeheerder.relay.Commands
+import com.example.seniorenbeheerder.relay.RelayLink
 import com.example.seniorenbeheerder.relay.RelayMessages
 
 /**
@@ -65,7 +67,7 @@ import com.example.seniorenbeheerder.relay.RelayMessages
  *
  * Everything on this screen is a command to the phone in the same words an SMS would use, so it
  * works over the relay and, apart from photos, by plain SMS too. What is shown is what the phone
- * last reported; a change shows up once the phone has done it and said so.
+ * last reported; a change waits under "Pendiente" until the phone has done it and said so.
  */
 @Composable
 fun ContactsScreen(viewModel: SeniorenViewModel, modifier: Modifier = Modifier) {
@@ -108,6 +110,8 @@ fun ContactsContent(
         Text("Contactos", style = MaterialTheme.typography.headlineMedium)
         state.notice?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
         state.lastReply?.let { Text("El teléfono dice: $it", style = MaterialTheme.typography.bodySmall) }
+
+        PendingCard(state)
 
         val contacts = state.contacts
         if (contacts == null) {
@@ -192,7 +196,7 @@ fun ContactsContent(
             text = { Text("Desaparece de su lista. El teléfono no deja quitar a la última persona de SOS ni a la última que puede dar órdenes.") },
             confirmButton = {
                 Button(onClick = {
-                    onSendCommand("#VERWIJDER_CONTACT ${contact.id}")
+                    onSendCommand(Commands.removeSaved(contact.id))
                     removing = null
                 }) { Text("Quitar") }
             },
@@ -208,6 +212,31 @@ fun ContactsContent(
                 addingAlarm = false
             },
         )
+    }
+}
+
+/** What was asked for and her phone has not done yet. Without this an added contact looks lost. */
+@Composable
+private fun PendingCard(state: SeniorState) {
+    val lines = state.waiting.mapNotNull { item ->
+        Commands.pendingLine(item, state.contacts.orEmpty())?.let { it to item.from }
+    }
+    if (lines.isEmpty()) return
+    SettingsCard("Pendiente", Icons.Default.Schedule) {
+        Text(
+            if (state.link == RelayLink.Status.ONLINE) {
+                "Guardado en el servidor, a la espera de su teléfono. Cuando responda, desaparece de aquí."
+            } else {
+                "Sin conexión con el servidor. Esto era lo pendiente la última vez."
+            },
+            style = MaterialTheme.typography.bodySmall,
+        )
+        lines.forEach { (line, from) ->
+            Column(Modifier.padding(vertical = 4.dp)) {
+                Text(line, fontWeight = FontWeight.Bold)
+                Text("Pedido por $from", style = MaterialTheme.typography.bodySmall)
+            }
+        }
     }
 }
 

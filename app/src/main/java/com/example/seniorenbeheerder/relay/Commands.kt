@@ -9,13 +9,43 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 object Commands {
 
     /** Edits to her lists. The relay (LIST_EDITS in relay.py) keeps these a week, the rest an hour. */
-    private val LIST_EDITS = setOf(
+    internal val LIST_EDITS = setOf(
         "#CONTACT", "#CONTACT_WIJZIG", "#VERWIJDER_CONTACT", "#VOLGORDE", "#SOS", "#BEHEER",
         "#FOTO_WEG", "#BLOKKEER", "#DEBLOKKEER", "#WEKKER_WEG",
     )
 
     fun waitsAWeek(command: String): Boolean =
         command.trim().substringBefore(' ').uppercase() in LIST_EDITS
+
+    /**
+     * What a waiting edit will do, in words, or null for a command that is not an edit to her lists.
+     * The phone has not carried it out yet, so this never says that it has.
+     */
+    fun pendingLine(item: RelayMessages.Pending, contacts: List<RelayMessages.Contact>): String? {
+        fun named(id: Long?) = contacts.firstOrNull { it.id == id }?.name ?: "un contacto"
+        item.photoFor?.let { return "Poner la foto de ${named(it)}" }
+        val command = item.command?.trim().orEmpty()
+        if (!waitsAWeek(command)) return null
+        val words = command.split(Regex("\\s+")).drop(1)
+        val who = named(words.firstOrNull()?.toLongOrNull())
+        val on = words.getOrNull(1)?.uppercase() == "AAN"
+        return when (command.substringBefore(' ').uppercase()) {
+            "#CONTACT" -> "Añadir a ${words.dropLast(1).joinToString(" ")}"
+            "#CONTACT_WIJZIG" -> "Cambiar a $who: ${words.drop(2).joinToString(" ")}, ${words.getOrNull(1).orEmpty()}"
+            "#VERWIJDER_CONTACT" -> {
+                val target = words.joinToString("")
+                val saved = contacts.firstOrNull { it.id == words.singleOrNull()?.toLongOrNull() || dialable(it.number) == target }
+                "Quitar a ${saved?.name ?: target}"
+            }
+            "#VOLGORDE" -> "Cambiar el orden de la lista"
+            "#SOS" -> if (on) "Avisar a $who en un SOS" else "Dejar de avisar a $who en un SOS"
+            "#BEHEER" -> if (on) "Dejar que $who dé órdenes" else "No dejar que $who dé órdenes"
+            "#FOTO_WEG" -> "Quitar la foto de $who"
+            "#BLOKKEER" -> "Bloquear ${words.joinToString("")}"
+            "#DEBLOKKEER" -> "Desbloquear ${words.joinToString("")}"
+            else -> "Quitar una alarma"
+        }
+    }
 
     enum class Doorbell { NO_NUMBER, RECENT, RUNG, FAILED }
 
@@ -35,7 +65,7 @@ object Commands {
         }
         return when (doorbell) {
             Doorbell.NO_NUMBER -> kept
-            Doorbell.RECENT, Doorbell.RUNG -> "$kept Le hemos mandado un SMS para despertarlo."
+            Doorbell.RECENT, Doorbell.RUNG -> "$kept Hemos mandado un SMS para despertarlo; sin confirmar todavía."
             Doorbell.FAILED -> "$kept El SMS para despertarlo no salió."
         }
     }
@@ -48,6 +78,13 @@ object Commands {
         val digits = dialable(number)
         return if (digits.length <= 6) digits.toList().joinToString(" ") else digits
     }
+
+    /**
+     * Remove exactly this saved contact: two may share a number. An edit may reach the phone twice,
+     * and once the contact is gone the phone would look for a short id among the other names; six
+     * digits it takes for a number nobody has.
+     */
+    fun removeSaved(id: Long): String = "#VERWIJDER_CONTACT " + id.toString().padStart(6, '0')
 
     /** Whether the address and code can be used at all. OkHttp throws on what this refuses. */
     fun usableRelay(url: String, token: String): Boolean =

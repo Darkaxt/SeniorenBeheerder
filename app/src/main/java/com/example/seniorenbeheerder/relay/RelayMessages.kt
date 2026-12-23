@@ -63,6 +63,9 @@ object RelayMessages {
 
     data class Alarm(val id: Long, val hour: Int, val minute: Int, val label: String, val on: Boolean)
 
+    /** Something the relay is keeping for the phone: a command, or a photo for [photoFor]. */
+    data class Pending(val command: String?, val photoFor: Long?, val from: String)
+
     sealed interface Incoming {
         /** The relay accepted us. [phoneOnline] is whether the phone is connected right now. */
         data class Hello(val name: String, val phoneOnline: Boolean) : Incoming
@@ -74,6 +77,9 @@ object RelayMessages {
 
         /** The phone was asleep. The command is stored; this is the cue to ring the doorbell. */
         data class Queued(val id: String) : Incoming
+
+        /** Everything the phone has not confirmed yet, always the whole of it. */
+        data class Waiting(val items: List<Pending>) : Incoming
 
         /** The phone arrived or left. */
         data class Phone(val online: Boolean) : Incoming
@@ -115,6 +121,10 @@ object RelayMessages {
                 at = json.optString("at").takeIf { it.isNotBlank() },
             )
             "queued" -> Incoming.Queued(json.optString("id"))
+            "waiting" -> Incoming.Waiting(
+                json.objects("cmds").orEmpty().map { Pending(it.optString("text"), null, it.optString("from")) } +
+                    json.objects("photos").orEmpty().map { Pending(null, it.optLong("contact", -1), it.optString("from")) },
+            )
             "phone" -> Incoming.Phone(json.optBoolean("online", false))
             "error" -> Incoming.Error(json.optString("code"), json.optString("msg"))
             "ping" -> Incoming.Unknown("ping")

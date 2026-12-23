@@ -52,6 +52,20 @@ class MaintenanceDecodeTest {
     }
 
     @Test
+    fun `the waiting list arrives whole, commands and photos`() {
+        val frame = """{"t":"waiting","cmds":[{"text":"#CONTACT Ana 600000001","from":"Luis"}],"photos":[{"contact":4,"from":"Eva"}]}"""
+        assertEquals(
+            listOf(
+                RelayMessages.Pending("#CONTACT Ana 600000001", null, "Luis"),
+                RelayMessages.Pending(null, 4, "Eva"),
+            ),
+            (RelayMessages.decode(frame) as RelayMessages.Incoming.Waiting).items,
+        )
+        val empty = RelayMessages.decode("""{"t":"waiting","cmds":[],"photos":[]}""") as RelayMessages.Incoming.Waiting
+        assertTrue(empty.items.isEmpty())
+    }
+
+    @Test
     fun `the photo frame has the agreed fields`() {
         val json = JSONObject(RelayMessages.photo("f1", 7, "/9j/AAAA"))
         assertEquals("photo", json.getString("t"))

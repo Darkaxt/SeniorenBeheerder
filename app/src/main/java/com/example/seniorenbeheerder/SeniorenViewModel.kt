@@ -68,7 +68,7 @@ class SeniorenViewModel(context: Context) : ViewModel(), RelayLink.Listener {
     fun forgetRelay() {
         link.close()
         RelayConfig.clear(app)
-        state = state.copy(isRelayConfigured = false, link = RelayLink.Status.OFF, isPhoneOnline = false)
+        state = state.copy(isRelayConfigured = false, link = RelayLink.Status.OFF, isPhoneOnline = false, waiting = emptyList())
     }
 
     fun relayUrl(): String = RelayConfig.url(app).orEmpty()
@@ -100,13 +100,13 @@ class SeniorenViewModel(context: Context) : ViewModel(), RelayLink.Listener {
     fun sendPhoto(contactId: Long, picture: Uri) {
         state = state.copy(notice = "Preparando la foto…")
         Thread {
-            val outcome = runCatching {
-                val jpeg = ContactPhotos.prepare(app, picture)
-                ContactPhotos.remember(app, jpeg)
-                link.sendPhoto(contactId, jpeg)
-            }.getOrElse { "No se pudo leer esa imagen" }
+            val prepared = runCatching { ContactPhotos.prepare(app, picture).also { ContactPhotos.remember(app, it) } }
+            // The link keeps a photo waiting for its socket on the main thread, so it is sent from there.
             android.os.Handler(android.os.Looper.getMainLooper()).post {
-                state = state.copy(notice = outcome, isSyncing = true)
+                state = prepared.fold(
+                    onSuccess = { state.copy(notice = link.sendPhoto(contactId, it), isSyncing = true) },
+                    onFailure = { state.copy(notice = "No se pudo leer esa imagen") },
+                )
             }
         }.start()
     }
@@ -156,6 +156,10 @@ class SeniorenViewModel(context: Context) : ViewModel(), RelayLink.Listener {
         // The same parser the SMS path uses, because the two transports deliberately carry the
         // same words. One vocabulary, one place where it is understood.
         state = applyLegacyReply(state, text).copy(lastReply = text, isSyncing = false)
+    }
+
+    override fun onWaiting(items: List<RelayMessages.Pending>) {
+        state = state.copy(waiting = items)
     }
 
     override fun onNotice(text: String) {
