@@ -35,6 +35,14 @@ class SeniorenViewModel(context: Context) : ViewModel(), RelayLink.Listener {
         prefs.edit().putBoolean("privacy_accepted", true).apply()
     }
 
+    /** Her phone may have no SIM yet. Ask once; after "later" the number is set from the dashboard. */
+    fun needsPhoneNumber(): Boolean =
+        state.phoneNumber.isEmpty() && !prefs.getBoolean("phone_number_later", false)
+
+    fun postponePhoneNumber() {
+        prefs.edit().putBoolean("phone_number_later", true).apply()
+    }
+
     fun updatePhoneNumber(number: String) {
         state = state.copy(phoneNumber = number)
         link.phoneNumber = number
@@ -74,7 +82,15 @@ class SeniorenViewModel(context: Context) : ViewModel(), RelayLink.Listener {
 
     fun sendCommand(command: String) {
         val outcome = link.send(command)
-        state = state.copy(isSyncing = true, notice = outcome)
+        // Show the new order at once: the next move has to start from it, not from the phone's
+        // last report, or two moves made while she sleeps would undo each other.
+        val contacts = command.takeIf { it.startsWith("#VOLGORDE ") }?.let { order ->
+            val ids = order.split(" ").drop(1).mapNotNull { it.toLongOrNull() }
+            state.contacts?.sortedBy { contact -> ids.indexOf(contact.id).let { if (it < 0) ids.size else it } }
+        } ?: state.contacts
+        state = state.copy(
+            contacts = contacts,
+            isSyncing = true, notice = outcome)
     }
 
     /**
@@ -125,10 +141,10 @@ class SeniorenViewModel(context: Context) : ViewModel(), RelayLink.Listener {
             fixAgeSeconds = reported.fixAgeSeconds ?: state.fixAgeSeconds,
             fallDetection = reported.fallDetection ?: state.fallDetection,
             fallSeconds = reported.fallSeconds ?: state.fallSeconds,
-            // Not `?:` -- an absent radius is the phone saying there is no circle, and keeping the
-            // old one would show a zone that has just been removed.
-            quietRadiusMetres = if (reported.fresh) reported.quietRadiusMetres else state.quietRadiusMetres,
-            inQuietZone = if (reported.fresh) reported.inQuietZone else state.inQuietZone,
+            // Not `?:` -- a report is always the whole of it, stored or fresh, so an absent radius
+            // is the phone saying there is no circle.
+            quietRadiusMetres = reported.quietRadiusMetres,
+            inQuietZone = reported.inQuietZone,
             contacts = reported.contacts ?: state.contacts,
             book = reported.book ?: state.book,
             blocked = reported.blocked ?: state.blocked,
@@ -147,7 +163,7 @@ class SeniorenViewModel(context: Context) : ViewModel(), RelayLink.Listener {
     }
 
     override fun onCleared() {
-        link.close()
+        link.shutdown()
         super.onCleared()
     }
 }

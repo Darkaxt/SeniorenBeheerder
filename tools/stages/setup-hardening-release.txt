@@ -1,0 +1,3 @@
+setup-hardening-release
+R1,R2,R3,R5
+Signed release of the audited setup-hardening source, no further source changes

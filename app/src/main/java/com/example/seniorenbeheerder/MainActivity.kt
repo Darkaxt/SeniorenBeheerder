@@ -12,6 +12,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.viewModels
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -28,6 +29,8 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
@@ -64,11 +67,13 @@ import com.example.seniorenbeheerder.ui.ZorgAgendaScreen
 import com.example.seniorenbeheerder.ui.theme.SeniorenBeheerderTheme
 
 class MainActivity : ComponentActivity() {
-    private lateinit var viewModel: SeniorenViewModel
+    // Kept across a rotation, with her lists and the last answer in it.
+    private val viewModel: SeniorenViewModel by viewModels {
+        viewModelFactory { initializer { SeniorenViewModel(applicationContext) } }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        viewModel = SeniorenViewModel(this)
 
         // Before anything can compose a map. osmdroid's default user agent is the package name,
         // and OpenStreetMap answers a package-name user agent -- "com.example." above all -- with
@@ -131,7 +136,7 @@ fun SetupHandler(viewModel: SeniorenViewModel) {
             Toast.makeText(context, "Sin estos permisos la aplicación no puede funcionar.", Toast.LENGTH_LONG).show()
         }
         // Check phone number after permissions
-        if (viewModel.state.phoneNumber.isEmpty()) {
+        if (viewModel.needsPhoneNumber()) {
             showPhoneSetupDialog = true
         }
     }
@@ -144,7 +149,7 @@ fun SetupHandler(viewModel: SeniorenViewModel) {
 
             if (missingPermissions.isNotEmpty()) {
                 showPermissionDialog = true
-            } else if (viewModel.state.phoneNumber.isEmpty()) {
+            } else if (viewModel.needsPhoneNumber()) {
                 showPhoneSetupDialog = true
             }
         }
@@ -201,7 +206,11 @@ fun SetupHandler(viewModel: SeniorenViewModel) {
             title = { Text("Número de su teléfono", fontWeight = FontWeight.Bold) },
             text = {
                 Column {
-                    Text("Escriba el número del teléfono que va a cuidar.")
+                    Text(
+                        "Escriba el número del teléfono que va a cuidar. Si todavía no tiene tarjeta SIM, " +
+                            "puede ponerlo más tarde en Inicio: con el servidor de la familia todo " +
+                            "llega igualmente, solo que tarda un poco más."
+                    )
                     Spacer(modifier = Modifier.height(16.dp))
                     OutlinedTextField(
                         value = tempNumber,
@@ -226,6 +235,14 @@ fun SetupHandler(viewModel: SeniorenViewModel) {
                     }
                 ) {
                     Text("Guardar")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    viewModel.postponePhoneNumber()
+                    showPhoneSetupDialog = false
+                }) {
+                    Text("Más tarde")
                 }
             }
         )

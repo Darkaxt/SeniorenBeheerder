@@ -105,17 +105,9 @@ fun SettingsContent(
         // Toggles
         Card {
             Column(modifier = Modifier.padding(16.dp)) {
-                ToggleRow(
-                    label = "Wi-Fi",
-                    checked = state.isWifiEnabled,
-                    onCheckedChange = { onSendCommand("#WIFI ${if (it) "AAN" else "UIT"}") }
-                )
+                OnOffRow("Wi-Fi") { onSendCommand("#WIFI ${if (it) "AAN" else "UIT"}") }
                 HorizontalDivider()
-                ToggleRow(
-                    label = "Bluetooth",
-                    checked = state.isBluetoothEnabled,
-                    onCheckedChange = { onSendCommand("#BT ${if (it) "AAN" else "UIT"}") }
-                )
+                OnOffRow("Bluetooth") { onSendCommand("#BT ${if (it) "AAN" else "UIT"}") }
                 HorizontalDivider()
                 // Vibration, not silence. A phone she cannot hear is a phone her sons cannot
                 // reach, and she is hard of hearing: the buzz against her is the only channel
@@ -129,6 +121,7 @@ fun SettingsContent(
         }
 
         ChurchCard(
+            known = state.hasState,
             radiusMetres = state.quietRadiusMetres,
             inside = state.inQuietZone,
             onSendCommand = onSendCommand,
@@ -285,7 +278,7 @@ fun SettingsPreview() {
         SettingsContent(
             state = SeniorState(
                 volumeLevel = 10,
-                isWifiEnabled = true,
+                hasState = true,
                 isSilentMode = false,
                 quietRadiusMetres = 150,
                 inQuietZone = false
@@ -311,6 +304,7 @@ fun SettingsPreview() {
  */
 @Composable
 private fun ChurchCard(
+    known: Boolean,
     radiusMetres: Int?,
     inside: Boolean?,
     onSendCommand: (String) -> Unit,
@@ -321,6 +315,11 @@ private fun ChurchCard(
 
     SettingsCard(title = "En la iglesia solo vibra", icon = Icons.Default.Vibration) {
         when {
+            !known -> Text(
+                "El teléfono todavía no ha dicho si tiene una zona marcada.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
             radiusMetres == null -> Text(
                 "No hay ninguna zona marcada: el teléfono suena en todas partes.",
                 style = MaterialTheme.typography.bodyMedium,
@@ -427,7 +426,7 @@ private fun RelayCard(
     SettingsCard(title = "Servidor de la familia", icon = Icons.Default.Cloud) {
         if (configured) {
             Text(
-                "Conectado a $url",
+                "Servidor guardado: $url",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.primary,
             )
@@ -480,6 +479,20 @@ private fun RelayCard(
         ) {
             Text("Guardar el servidor")
         }
+    }
+}
+
+/** For a setting the phone never reports: two buttons, because a switch would have to claim a position. */
+@Composable
+fun OnOffRow(label: String, onSet: (Boolean) -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Text(label, modifier = Modifier.weight(1f))
+        TextButton(onClick = { onSet(true) }) { Text("Activar") }
+        TextButton(onClick = { onSet(false) }) { Text("Desactivar") }
     }
 }
 

@@ -57,11 +57,7 @@ fun SafetyContent(
 
         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                ToggleRow(
-                    label = "Modo anti-estafa",
-                    checked = state.antiScamEnabled,
-                    onCheckedChange = { onSendCommand("#VEILIG ${if (it) "AAN" else "UIT"}") }
-                )
+                OnOffRow("Modo anti-estafa") { onSendCommand("#VEILIG ${if (it) "AAN" else "UIT"}") }
                 Text(
                     "Bloquea las llamadas de números que no están en sus contactos.",
                     style = MaterialTheme.typography.bodySmall
@@ -80,11 +76,7 @@ fun SafetyContent(
 
         Card {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                ToggleRow(
-                    label = "Bloquear los ajustes",
-                    checked = state.settingsLocked,
-                    onCheckedChange = { onSendCommand("#SLOT ${if (it) "AAN" else "UIT"}") }
-                )
+                OnOffRow("Bloquear los ajustes") { onSendCommand("#SLOT ${if (it) "AAN" else "UIT"}") }
                 Text(
                     "Evita que cambie sin querer los ajustes importantes.",
                     style = MaterialTheme.typography.bodySmall
@@ -214,13 +206,13 @@ fun SafetyContent(
             text = {
                 OutlinedTextField(
                     value = blockNumberInput,
-                    onValueChange = { blockNumberInput = it },
+                    onValueChange = { typed -> blockNumberInput = typed.filter { it.isDigit() || it == '+' } },
                     label = { Text("Número de teléfono") },
                     placeholder = { Text("Por ejemplo +34600000000") }
                 )
             },
             confirmButton = {
-                Button(onClick = {
+                Button(enabled = blockNumberInput.count { it.isDigit() } >= 3, onClick = {
                     onSendCommand("#BLOKKEER $blockNumberInput")
                     showBlockDialog = false
                     blockNumberInput = ""
@@ -310,8 +302,6 @@ fun SafetyPreview() {
     SeniorenBeheerderTheme {
         SafetyContent(
             state = SeniorState(
-                antiScamEnabled = true,
-                settingsLocked = false,
                 fallDetection = true,
                 fallSeconds = 30,
                 privacyReport = "GPS: OK\nSMS: OK\nBEL: NEE"

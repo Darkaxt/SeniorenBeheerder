@@ -51,11 +51,18 @@ class RelayLink(private val context: Context, private val sms: SmsSender) {
         .build()
     private val keepalive: ScheduledExecutorService = Executors.newSingleThreadScheduledExecutor()
 
-    private var socket: WebSocket? = null
+    /** The listener of the live socket. A replaced socket reports late and must not touch this one. */
+    @Volatile private var current: Socket? = null
+    @Volatile private var socket: WebSocket? = null
     private var heartbeat: ScheduledFuture<*>? = null
     private var listener: Listener? = null
-    private var status = Status.OFF
-    private var phoneOnline = false
+    @Volatile private var status = Status.OFF
+    @Volatile private var phoneOnline = false
+    /** What was sent and not yet answered, so a `queued` can be told apart. Id to waits-a-week. */
+    private val unanswered = java.util.concurrent.ConcurrentHashMap<String, Boolean>()
+    /** A photo picked while the socket was coming back; the picker closes it. Main thread only. */
+    private var waitingPhoto: Pair<Long, ByteArray>? = null
+    private var lastRungAt = 0L
     private val commandCount = AtomicLong()
 
     /** The number the doorbell is sent to, and the fallback's destination. */
@@ -71,20 +78,31 @@ class RelayLink(private val context: Context, private val sms: SmsSender) {
             return
         }
         report(Status.CONNECTING)
-        val request = Request.Builder()
-            .url(url.replaceFirst("wss://", "https://"))
-            // The one place the token ever appears. Never a query parameter: a URL reaches
-            // proxy logs, and this one opens her phone.
-            .header("Authorization", "Bearer $token")
-            .build()
-        socket = http.newWebSocket(request, Socket())
+        val request = runCatching {
+            Request.Builder()
+                .url(url.replaceFirst("wss://", "https://"))
+                // The one place the token ever appears. Never a query parameter: a URL reaches
+                // proxy logs, and this one opens her phone.
+                .header("Authorization", "Bearer $token")
+                .build()
+        }.getOrNull()
+        if (request == null) {
+            report(Status.FAILED)
+            notice(DIRECCION_MALA)
+            return
+        }
+        val next = Socket()
+        current = next
+        socket = http.newWebSocket(request, next)
     }
 
     fun close() {
         heartbeat?.cancel(false)
         heartbeat = null
+        current = null
         socket?.close(1000, "done")
         socket = null
+        unanswered.clear()
         listener = null
         phoneOnline = false
         status = Status.OFF
@@ -98,6 +116,7 @@ class RelayLink(private val context: Context, private val sms: SmsSender) {
         val live = socket
         if (status == Status.ONLINE && live != null) {
             val id = "c" + commandCount.incrementAndGet()
+            unanswered[id] = Commands.waitsAWeek(command)
             live.send(RelayMessages.command(id, command))
             return if (phoneOnline) ENVIADO else ENVIADO_DORMIDO
         }
@@ -110,9 +129,14 @@ class RelayLink(private val context: Context, private val sms: SmsSender) {
      */
     fun sendPhoto(contact: Long, jpeg: ByteArray): String {
         val live = socket
+        if (status == Status.CONNECTING) {
+            waitingPhoto = contact to jpeg
+            return FOTO_CONECTANDO
+        }
         if (status != Status.ONLINE || live == null) return FOTO_SIN_SERVIDOR
         val id = "f" + commandCount.incrementAndGet()
         val encoded = android.util.Base64.encodeToString(jpeg, android.util.Base64.NO_WRAP)
+        unanswered[id] = true
         live.send(RelayMessages.photo(id, contact, encoded))
         return if (phoneOnline) FOTO_ENVIADA else FOTO_GUARDADA
     }
@@ -120,6 +144,12 @@ class RelayLink(private val context: Context, private val sms: SmsSender) {
     /** Ask the relay for the last state it was told, without waking the phone. */
     fun refresh() {
         if (status == Status.ONLINE) socket?.send(RelayMessages.stateRequest())
+    }
+
+    /** For the view model's end: nothing may keep running for a screen that is gone. */
+    fun shutdown() {
+        close()
+        keepalive.shutdown()
     }
 
     private fun report(next: Status) {
@@ -133,6 +163,8 @@ class RelayLink(private val context: Context, private val sms: SmsSender) {
     private inner class Socket : WebSocketListener() {
 
         override fun onOpen(webSocket: WebSocket, response: Response) {
+            if (this !== current) return
+            socket = webSocket
             report(Status.ONLINE)
             webSocket.send(RelayMessages.stateRequest())
             heartbeat = keepalive.scheduleWithFixedDelay(
@@ -141,19 +173,34 @@ class RelayLink(private val context: Context, private val sms: SmsSender) {
                 PING_EVERY_S,
                 TimeUnit.SECONDS,
             )
+            main.post {
+                waitingPhoto?.let { (contact, jpeg) ->
+                    waitingPhoto = null
+                    notice(sendPhoto(contact, jpeg))
+                }
+            }
         }
 
         override fun onMessage(webSocket: WebSocket, text: String) {
+            if (this !== current) return
             when (val message = RelayMessages.decode(text)) {
                 is RelayMessages.Incoming.Hello -> {
                     phoneOnline = message.phoneOnline
                     report(Status.ONLINE)
                 }
                 is RelayMessages.Incoming.State -> main.post { listener?.onState(message.state) }
-                is RelayMessages.Incoming.Reply -> main.post { listener?.onReply(message.text) }
-                is RelayMessages.Incoming.Queued -> ringDoorbell()
+                is RelayMessages.Incoming.Reply -> {
+                    unanswered.remove(message.id)
+                    main.post { listener?.onReply(message.text) }
+                }
+                is RelayMessages.Incoming.Queued -> {
+                    val waitsAWeek = unanswered.remove(message.id) ?: false
+                    // On the main thread: a refused SMS shows a toast, which this thread cannot.
+                    main.post { stored(waitsAWeek) }
+                }
                 is RelayMessages.Incoming.Phone -> {
                     phoneOnline = message.online
+                    if (message.online) main.post { lastRungAt = 0L }
                     report(status)
                 }
                 is RelayMessages.Incoming.Error -> notice("El servidor rechazó la orden: ${message.code}")
@@ -162,6 +209,8 @@ class RelayLink(private val context: Context, private val sms: SmsSender) {
         }
 
         override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+            if (this !== current) return
+            dropWaitingPhoto()
             heartbeat?.cancel(false)
             heartbeat = null
             socket = null
@@ -171,6 +220,7 @@ class RelayLink(private val context: Context, private val sms: SmsSender) {
         }
 
         override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
+            if (this !== current) return
             heartbeat?.cancel(false)
             heartbeat = null
             socket = null
@@ -184,9 +234,23 @@ class RelayLink(private val context: Context, private val sms: SmsSender) {
      * queue and hangs up. This is the only SMS the fast path ever sends, and it carries nothing
      * but the word.
      */
-    private fun ringDoorbell() {
-        val rung = sms.sendSms(phoneNumber, DOORBELL)
-        notice(if (rung) AVISADO else AVISO_FALLIDO)
+    private fun stored(waitsAWeek: Boolean) {
+        val now = android.os.SystemClock.elapsedRealtime()
+        val doorbell = Commands.shouldRing(phoneNumber, lastRungAt, now)
+            ?: if (sms.sendSms(phoneNumber, DOORBELL)) {
+                lastRungAt = now
+                Commands.Doorbell.RUNG
+            } else {
+                Commands.Doorbell.FAILED
+            }
+        notice(Commands.storedNotice(waitsAWeek, doorbell))
+    }
+
+    private fun dropWaitingPhoto() = main.post {
+        if (waitingPhoto != null) {
+            waitingPhoto = null
+            notice(FOTO_SIN_SERVIDOR)
+        }
     }
 
     companion object {
@@ -197,13 +261,13 @@ class RelayLink(private val context: Context, private val sms: SmsSender) {
 
         private const val ENVIADO = "Enviado al teléfono"
         private const val ENVIADO_DORMIDO = "Enviado al servidor"
-        private const val POR_SMS = "Enviado por SMS"
+        private const val POR_SMS = "Mandado por SMS; sin confirmar todavía"
         private const val NO_ENVIADO = "No se pudo enviar"
         private const val FOTO_SIN_SERVIDOR = "Las fotos solo van por el servidor, y ahora no hay conexión."
         private const val FOTO_ENVIADA = "Foto enviada al teléfono"
         private const val FOTO_GUARDADA = "Foto guardada en el servidor; llegará cuando el teléfono se conecte."
-        private const val AVISADO = "El teléfono dormía. Le hemos avisado por SMS."
-        private const val AVISO_FALLIDO = "El teléfono dormía y el aviso por SMS no salió."
+        private const val FOTO_CONECTANDO = "Conectando para mandar la foto…"
+        private const val DIRECCION_MALA = "La dirección del servidor no vale. Revísala en Ajustes."
         private const val TOKEN_RECHAZADO = "El servidor no acepta este código. Revísalo en Ajustes."
     }
 }

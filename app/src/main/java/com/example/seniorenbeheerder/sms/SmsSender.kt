@@ -8,7 +8,7 @@ import android.widget.Toast
 class SmsSender(private val context: Context) {
     fun sendSms(phoneNumber: String, message: String): Boolean {
         if (phoneNumber.isBlank()) {
-            Toast.makeText(context, "Stel eerst een telefoonnummer in", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, "Primero ponga el número de su teléfono", Toast.LENGTH_SHORT).show()
             return false
         }
         return try {
@@ -19,7 +19,7 @@ class SmsSender(private val context: Context) {
                 SmsManager.getDefault()
             }
             if (smsManager == null) {
-                Toast.makeText(context, "Sms is niet beschikbaar op dit toestel", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, "Este teléfono no puede enviar SMS", Toast.LENGTH_SHORT).show()
                 return false
             }
             val parts = smsManager.divideMessage(message)
@@ -30,7 +30,7 @@ class SmsSender(private val context: Context) {
             }
             true
         } catch (_: RuntimeException) {
-            Toast.makeText(context, "Sms kon niet worden verzonden", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, "No se pudo enviar el SMS", Toast.LENGTH_SHORT).show()
             false
         }
     }

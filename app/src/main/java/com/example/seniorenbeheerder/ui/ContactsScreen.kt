@@ -57,6 +57,7 @@ import androidx.compose.ui.unit.dp
 import com.example.seniorenbeheerder.SeniorenViewModel
 import com.example.seniorenbeheerder.data.SeniorState
 import com.example.seniorenbeheerder.relay.ContactPhotos
+import com.example.seniorenbeheerder.relay.Commands
 import com.example.seniorenbeheerder.relay.RelayMessages
 
 /**
@@ -149,58 +150,9 @@ fun ContactsContent(
             }
         }
 
-        state.book?.takeIf { it.isNotEmpty() }?.let { book ->
-            SettingsCard("En la agenda del teléfono", Icons.Default.Person) {
-                Text(
-                    "Números que el teléfono tiene en su agenda y que no están en su lista. " +
-                        "Puede pasarlos a su lista u ocultarlos.",
-                    style = MaterialTheme.typography.bodySmall,
-                )
-                book.forEach { entry ->
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                        Column(Modifier.weight(1f)) {
-                            Text(entry.name)
-                            Text(entry.number, style = MaterialTheme.typography.bodySmall)
-                        }
-                        TextButton(onClick = { onSendCommand("#CONTACT ${clean(entry.name)} ${entry.number}") }) {
-                            Text("Gestionar")
-                        }
-                        TextButton(onClick = { onSendCommand("#VERWIJDER_CONTACT ${entry.number}") }) {
-                            Text("Quitar")
-                        }
-                    }
-                }
-            }
-        }
-
-        state.blocked?.let { blocked ->
-            SettingsCard("Números bloqueados", Icons.Default.Block) {
-                if (blocked.isEmpty()) Text("Ninguno.")
-                blocked.forEach { number ->
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                        Text(number, modifier = Modifier.weight(1f))
-                        TextButton(onClick = { onSendCommand("#DEBLOKKEER $number") }) { Text("Desbloquear") }
-                    }
-                }
-            }
-        }
-
-        state.alarms?.let { alarms ->
-            SettingsCard("Alarmas", Icons.Default.Alarm) {
-                if (alarms.isEmpty()) Text("Ninguna.")
-                alarms.forEach { alarm ->
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                        Text(
-                            "%02d:%02d  %s%s".format(alarm.hour, alarm.minute, alarm.label, if (alarm.on) "" else " (apagada)"),
-                            modifier = Modifier.weight(1f),
-                        )
-                        TextButton(onClick = { onSendCommand("#WEKKER_WEG ${alarm.id}") }) { Text("Quitar") }
-                    }
-                }
-                Spacer(Modifier.height(8.dp))
-                OutlinedButton(onClick = { addingAlarm = true }) { Text("Añadir alarma") }
-            }
-        }
+        state.book?.takeIf { it.isNotEmpty() }?.let { BookCard(it, onSendCommand) }
+        state.blocked?.let { BlockedCard(it, onSendCommand) }
+        state.alarms?.let { AlarmsCard(it, onSendCommand, onAdd = { addingAlarm = true }) }
     }
 
     if (adding) {
@@ -256,6 +208,62 @@ fun ContactsContent(
                 addingAlarm = false
             },
         )
+    }
+}
+
+@Composable
+private fun BookCard(book: List<RelayMessages.BookEntry>, onSendCommand: (String) -> Unit) {
+    SettingsCard("En la agenda del teléfono", Icons.Default.Person) {
+        Text(
+            "Números que el teléfono tiene en su agenda y que no están en su lista. " +
+                "Puede pasarlos a su lista u ocultarlos.",
+            style = MaterialTheme.typography.bodySmall,
+        )
+        book.forEach { entry ->
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.weight(1f)) {
+                    Text(entry.name)
+                    Text(entry.number, style = MaterialTheme.typography.bodySmall)
+                }
+                TextButton(onClick = { onSendCommand("#CONTACT ${clean(entry.name)} ${Commands.dialable(entry.number)}") }) {
+                    Text("Gestionar")
+                }
+                TextButton(onClick = { onSendCommand("#VERWIJDER_CONTACT ${Commands.removalTarget(entry.number)}") }) {
+                    Text("Quitar")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BlockedCard(blocked: List<String>, onSendCommand: (String) -> Unit) {
+    SettingsCard("Números bloqueados", Icons.Default.Block) {
+        if (blocked.isEmpty()) Text("Ninguno.")
+        blocked.forEach { number ->
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                Text(number, modifier = Modifier.weight(1f))
+                TextButton(onClick = { onSendCommand("#DEBLOKKEER $number") }) { Text("Desbloquear") }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AlarmsCard(alarms: List<RelayMessages.Alarm>, onSendCommand: (String) -> Unit, onAdd: () -> Unit) {
+    SettingsCard("Alarmas", Icons.Default.Alarm) {
+        if (alarms.isEmpty()) Text("Ninguna.")
+        alarms.forEach { alarm ->
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                Text(
+                    "%02d:%02d  %s%s".format(alarm.hour, alarm.minute, alarm.label, if (alarm.on) "" else " (apagada)"),
+                    modifier = Modifier.weight(1f),
+                )
+                TextButton(onClick = { onSendCommand("#WEKKER_WEG ${alarm.id}") }) { Text("Quitar") }
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        OutlinedButton(onClick = { onAdd() }) { Text("Añadir alarma") }
     }
 }
 

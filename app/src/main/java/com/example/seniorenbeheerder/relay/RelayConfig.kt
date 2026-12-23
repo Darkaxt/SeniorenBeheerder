@@ -19,8 +19,6 @@ object RelayConfig {
     private const val KEY_URL = "relay_url"
     private const val KEY_TOKEN = "relay_token"
 
-    /** Short enough to be a typo, not a token. The relay issues 32 random bytes, base64url. */
-    private const val SHORTEST_CREDIBLE_TOKEN = 24
 
     private fun prefs(context: Context) =
         context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -41,8 +39,7 @@ object RelayConfig {
     fun set(context: Context, url: String, token: String): Boolean {
         val cleanUrl = url.trim()
         val cleanToken = token.trim()
-        if (!cleanUrl.startsWith("wss://")) return false
-        if (cleanToken.length < SHORTEST_CREDIBLE_TOKEN) return false
+        if (!Commands.usableRelay(cleanUrl, cleanToken)) return false
         prefs(context).edit().putString(KEY_URL, cleanUrl).putString(KEY_TOKEN, cleanToken).apply()
         return true
     }
