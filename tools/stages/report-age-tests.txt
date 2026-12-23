@@ -1,0 +1,3 @@
+report-age
+G1,G2
+Position age counted from now instead of from the report, last report line on the dashboard, age and accuracy kept with their position

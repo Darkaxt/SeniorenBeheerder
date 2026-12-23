@@ -26,10 +26,12 @@ data class SeniorState(
     val isCharging: Boolean? = null,
     val doNotDisturb: String? = null,
     val accuracyMetres: Int? = null,
-    /** How old the position is, in seconds. Without it a map pin looks the same at a minute and an hour. */
-    val fixAgeSeconds: Int? = null,
-    /** When the phone built the state it last sent, ISO-8601 UTC. */
-    val lastSeen: String? = null,
+    /** When the position was taken. Without it a map pin looks the same at a minute and an hour. */
+    val fixAtMillis: Long? = null,
+    /** When the phone built the state it last sent. Null with [hasState]: it came with no usable time. */
+    val lastSeenMillis: Long? = null,
+    /** That state's time as the phone wrote it, to know the same report when it comes again. */
+    val reportStamp: String? = null,
     val link: RelayLink.Status = RelayLink.Status.OFF,
     val isPhoneOnline: Boolean = false,
     /**

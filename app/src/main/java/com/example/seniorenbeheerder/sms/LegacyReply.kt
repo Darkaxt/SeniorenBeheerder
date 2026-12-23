@@ -5,7 +5,7 @@ import com.example.seniorenbeheerder.data.SeniorState
 private val statusVolume = Regex("""(?m)^(🔊|🔕)\s*(Vol:\s*)?(\d+)\s*/\s*\d+""")
 private val explicitSilence = Regex("""(?m)^🔕 Stil:\s*(JA|NEE)""")
 private val googleMapsLocation = Regex(
-    """(?m)^(?:📍 Locatie:\s*|Sionro NOODGEVAL! Ik heb direct hulp nodig\. Locatie:\s*)?(https://(?:www\.google\.com/maps(?:/search/)?|maps\.google\.com/(?:maps)?)\?(?:api=1&query=|q=|query=)([-+]?\d+(?:\.\d+)?),([-+]?\d+(?:\.\d+)?))(?=\s|$)"""
+    """(?m)^(?:📍 (?:Ubicación|Locatie):\s*|Sionro NOODGEVAL! Ik heb direct hulp nodig\. Locatie:\s*)?(https://(?:www\.google\.com/maps(?:/search/)?|maps\.google\.com/(?:maps)?)\?(?:api=1&query=|q=|query=)([-+]?\d+(?:\.\d+)?),([-+]?\d+(?:\.\d+)?))(?=\s|$)"""
 )
 
 internal fun applyLegacyReply(state: SeniorState, body: String): SeniorState {
@@ -44,7 +44,11 @@ internal fun applyLegacyReply(state: SeniorState, body: String): SeniorState {
         val lat = map.groupValues[2].toDoubleOrNull()
         val lon = map.groupValues[3].toDoubleOrNull()
         if (lat != null && lat in -90.0..90.0 && lon != null && lon in -180.0..180.0) {
-            newState = newState.copy(latitude = lat, longitude = lon, lastLocationUrl = map.groupValues[1])
+            // The text does not say how old the position is, and the last one's age is not this one's.
+            newState = newState.copy(
+                latitude = lat, longitude = lon, lastLocationUrl = map.groupValues[1],
+                accuracyMetres = null, fixAtMillis = null,
+            )
         }
     }
 

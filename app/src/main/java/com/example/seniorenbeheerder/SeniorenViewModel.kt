@@ -6,6 +6,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
+import com.example.seniorenbeheerder.data.Ages
 import com.example.seniorenbeheerder.data.SeniorState
 import com.example.seniorenbeheerder.relay.RelayConfig
 import com.example.seniorenbeheerder.relay.RelayLink
@@ -126,19 +127,13 @@ class SeniorenViewModel(context: Context) : ViewModel(), RelayLink.Listener {
     }
 
     override fun onState(reported: RelayMessages.PhoneState) {
-        state = state.copy(
-            hasState = true,
+        state = Ages.withReport(state, reported, System.currentTimeMillis()).copy(
             isSyncing = false,
-            lastSeen = reported.at,
             batteryLevel = reported.battery ?: state.batteryLevel,
             isCharging = reported.charging ?: state.isCharging,
             volumeLevel = reported.ringer ?: state.volumeLevel,
             isSilentMode = reported.silent ?: state.isSilentMode,
             doNotDisturb = reported.dnd ?: state.doNotDisturb,
-            latitude = reported.lat ?: state.latitude,
-            longitude = reported.lon ?: state.longitude,
-            accuracyMetres = reported.accuracyMetres ?: state.accuracyMetres,
-            fixAgeSeconds = reported.fixAgeSeconds ?: state.fixAgeSeconds,
             fallDetection = reported.fallDetection ?: state.fallDetection,
             fallSeconds = reported.fallSeconds ?: state.fallSeconds,
             // Not `?:` -- a report is always the whole of it, stored or fresh, so an absent radius

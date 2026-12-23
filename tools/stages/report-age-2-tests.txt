@@ -1,0 +1,3 @@
+report-age-2
+G1,G2
+Audit fixes: unusable or future report times and ages are unknown, positions replaced only as a pair, Spanish location answers move the pin

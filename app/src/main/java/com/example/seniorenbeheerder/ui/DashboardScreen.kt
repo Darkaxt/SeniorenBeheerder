@@ -22,7 +22,9 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.viewinterop.AndroidView
 import com.example.seniorenbeheerder.SeniorenViewModel
 import com.example.seniorenbeheerder.data.SeniorState
+import com.example.seniorenbeheerder.data.Ages
 import com.example.seniorenbeheerder.relay.RelayLink
+import kotlinx.coroutines.delay
 import com.example.seniorenbeheerder.ui.theme.SeniorenBeheerderTheme
 
 import org.osmdroid.config.Configuration
@@ -87,6 +89,13 @@ fun DashboardContent(
 ) {
     var showPhoneDialog by remember { mutableStateOf(false) }
     var phoneNumberInput by remember { mutableStateOf(state.phoneNumber) }
+    // Ages keep growing while the screen is open; a new report is measured at once.
+    val now by produceState(System.currentTimeMillis(), state.lastSeenMillis, state.fixAtMillis) {
+        while (true) {
+            value = System.currentTimeMillis()
+            delay(20_000)
+        }
+    }
     var popupMessage by remember { mutableStateOf("") }
 
     Column(
@@ -150,6 +159,7 @@ fun DashboardContent(
         }
 
         LinkRow(state)
+        LastReportRow(state, now)
 
         state.notice?.let { notice ->
             Surface(
@@ -280,7 +290,7 @@ fun DashboardContent(
             }
             // A pin without its age is a lie: it looks the same a minute old and an hour old.
             Text(
-                text = pinAge(state),
+                text = pinAge(state, now),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.fillMaxWidth()
@@ -455,20 +465,25 @@ private fun LinkRow(state: SeniorState) {
     }
 }
 
-private fun pinAge(state: SeniorState): String {
-    val age = state.fixAgeSeconds
+private fun pinAge(state: SeniorState, now: Long): String {
+    val age = state.fixAtMillis?.let { Ages.ago(it, now) } ?: "antigüedad desconocida"
     val accuracy = state.accuracyMetres
-    val when_ = when {
-        age == null -> "Antigüedad desconocida"
-        age < 60 -> "Hace menos de un minuto"
-        // The singular is worth its own line. "Hace 1 minutos" is the kind of thing that makes a
-        // worried person stop trusting the rest of the screen.
-        age < 120 -> "Hace un minuto"
-        age < 3600 -> "Hace ${age / 60} minutos"
-        age < 7200 -> "Hace una hora"
-        else -> "Hace ${age / 3600} horas"
-    }
-    return if (accuracy == null) when_ else "$when_ · precisión ${accuracy} m"
+    return age.replaceFirstChar { it.uppercase() } + if (accuracy == null) "" else " · precisión $accuracy m"
+}
+
+/** The battery, ringer and position below are as old as this says, however alive the server is. */
+@Composable
+private fun LastReportRow(state: SeniorState, now: Long) {
+    if (!state.hasState) return
+    val seen = state.lastSeenMillis
+    val late = seen == null || now - seen > Ages.REPORT_LATE_MS
+    Text(
+        "Último informe de su teléfono: ${seen?.let { Ages.ago(it, now) } ?: "hora desconocida"}",
+        style = MaterialTheme.typography.bodyMedium,
+        fontWeight = if (late) FontWeight.Bold else FontWeight.Normal,
+        color = if (late) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.fillMaxWidth(),
+    )
 }
 
 @Composable
@@ -568,7 +583,8 @@ fun DashboardPreview() {
                 hasState = true,
                 isCharging = true,
                 doNotDisturb = "off",
-                fixAgeSeconds = 180,
+                fixAtMillis = System.currentTimeMillis() - 180_000,
+                lastSeenMillis = System.currentTimeMillis(),
                 accuracyMetres = 22,
                 link = RelayLink.Status.ONLINE,
             ),

@@ -1,0 +1,3 @@
+report-age-3
+G1,G2
+Audit fix: a report time is judged once on arrival and kept when the same report is fetched again

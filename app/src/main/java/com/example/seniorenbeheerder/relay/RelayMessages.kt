@@ -142,7 +142,8 @@ object RelayMessages {
         lat = json.doubleOrNull("lat"),
         lon = json.doubleOrNull("lon"),
         accuracyMetres = json.intOrNull("acc"),
-        fixAgeSeconds = json.intOrNull("fix_age"),
+        // Anything but a whole number of seconds is no age at all: a zero would say "just now".
+        fixAgeSeconds = (json.opt("fix_age") as? Int)?.takeIf { it >= 0 },
         fallDetection = json.booleanOrNull("fall"),
         fallSeconds = json.intOrNull("fall_s"),
         quietRadiusMetres = json.intOrNull("quiet_r"),
