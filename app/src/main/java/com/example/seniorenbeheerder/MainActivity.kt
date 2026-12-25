@@ -1,10 +1,7 @@
 package com.example.seniorenbeheerder
 
 import android.Manifest
-import android.content.BroadcastReceiver
 import android.content.Context
-import android.content.Intent
-import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.os.Bundle
 import android.widget.Toast
@@ -42,7 +39,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -58,7 +54,6 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.example.seniorenbeheerder.ui.MAP_USER_AGENT
 import org.osmdroid.config.Configuration
-import com.example.seniorenbeheerder.sms.SmsReceiver
 import com.example.seniorenbeheerder.ui.ContactsScreen
 import com.example.seniorenbeheerder.ui.DashboardScreen
 import com.example.seniorenbeheerder.ui.SafetyScreen
@@ -97,7 +92,6 @@ class MainActivity : ComponentActivity() {
         setContent {
             SeniorenBeheerderTheme {
                 SetupHandler(viewModel)
-                SmsListener(viewModel)
                 SeniorenBeheerderApp(viewModel)
             }
         }
@@ -125,7 +119,7 @@ fun SetupHandler(viewModel: SeniorenViewModel) {
     var showPhoneSetupDialog by remember { mutableStateOf(false) }
 
     val requiredPermissions = remember {
-        listOf(Manifest.permission.SEND_SMS, Manifest.permission.RECEIVE_SMS)
+        listOf(Manifest.permission.SEND_SMS)
     }
 
     val launcher = rememberLauncherForActivityResult(
@@ -186,14 +180,14 @@ fun SetupHandler(viewModel: SeniorenViewModel) {
     if (showPermissionDialog) {
         AlertDialog(
             onDismissRequest = { },
-            title = { Text("Hacen falta permisos", fontWeight = FontWeight.Bold) },
-            text = { Text("La aplicación necesita leer y enviar SMS para hablar con su teléfono cuando no hay internet.") },
+            title = { Text("Hace falta un permiso", fontWeight = FontWeight.Bold) },
+            text = { Text("La aplicación necesita enviar SMS para despertar su teléfono y para hablar con él cuando no hay internet. Si contesta por SMS, la respuesta llega a sus mensajes de siempre.") },
             confirmButton = {
                 Button(onClick = {
                     launcher.launch(requiredPermissions.toTypedArray())
                     showPermissionDialog = false
                 }) {
-                    Text("Dar permisos")
+                    Text("Dar permiso")
                 }
             }
         )
@@ -246,24 +240,6 @@ fun SetupHandler(viewModel: SeniorenViewModel) {
                 }
             }
         )
-    }
-}
-
-@Composable
-fun SmsListener(viewModel: SeniorenViewModel) {
-    val context = LocalContext.current
-    DisposableEffect(context) {
-        val receiver = object : BroadcastReceiver() {
-            override fun onReceive(context: Context?, intent: Intent?) {
-                val body = intent?.getStringExtra(SmsReceiver.BODY) ?: return
-                viewModel.handleIncomingSms(body)
-            }
-        }
-        val filter = IntentFilter(SmsReceiver.replyAction(context))
-        ContextCompat.registerReceiver(context, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
-        onDispose {
-            context.unregisterReceiver(receiver)
-        }
     }
 }
 

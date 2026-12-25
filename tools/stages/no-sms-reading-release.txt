@@ -1,0 +1,3 @@
+no-sms-reading-release
+C2
+Signed release that no longer asks to read or receive SMS or to know the location, no further source changes
