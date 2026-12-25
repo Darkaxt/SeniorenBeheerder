@@ -1,0 +1,3 @@
+camera-photo-release
+C1
+Signed release that takes a contact photo with the camera, no further source changes

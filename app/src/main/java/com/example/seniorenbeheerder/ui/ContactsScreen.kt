@@ -1,6 +1,8 @@
 package com.example.seniorenbeheerder.ui
 
+import android.content.ActivityNotFoundException
 import android.graphics.BitmapFactory
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
@@ -45,6 +47,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -92,11 +95,19 @@ fun ContactsContent(
     var adding by remember { mutableStateOf(false) }
     var removing by remember { mutableStateOf<RelayMessages.Contact?>(null) }
     var addingAlarm by remember { mutableStateOf(false) }
-    var photoFor by remember { mutableStateOf<Long?>(null) }
+    // Saveable: opening the camera or the gallery can cost this screen its memory.
+    var photoFor by rememberSaveable { mutableStateOf<Long?>(null) }
+    val context = LocalContext.current
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         val contact = photoFor
         if (uri != null && contact != null) onSendPhoto(contact, uri)
+        photoFor = null
+    }
+
+    val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { taken ->
+        val contact = photoFor
+        if (taken && contact != null) onSendPhoto(contact, ContactPhotos.captured(context))
         photoFor = null
     }
 
@@ -181,6 +192,16 @@ fun ContactsContent(
                 photoFor = contact.id
                 editing = null
                 picker.launch("image/*")
+            },
+            onTakePhoto = {
+                photoFor = contact.id
+                editing = null
+                try {
+                    camera.launch(ContactPhotos.captureTarget(context))
+                } catch (e: ActivityNotFoundException) {
+                    photoFor = null
+                    Toast.makeText(context, "Este teléfono no tiene cámara", Toast.LENGTH_LONG).show()
+                }
             },
             onRemove = {
                 removing = contact
@@ -360,6 +381,7 @@ private fun ContactDetailDialog(
     onDismiss: () -> Unit,
     onSendCommand: (String) -> Unit,
     onPickPhoto: () -> Unit,
+    onTakePhoto: () -> Unit,
     onRemove: () -> Unit,
 ) {
     var editingFields by remember { mutableStateOf(false) }
@@ -391,7 +413,8 @@ private fun ContactDetailDialog(
                 )
                 HorizontalDivider()
                 TextButton(onClick = { editingFields = true }) { Text("Cambiar nombre o número") }
-                TextButton(onClick = onPickPhoto) { Text("Poner foto (solo con servidor)") }
+                TextButton(onClick = onTakePhoto) { Text("Hacer foto con la cámara") }
+                TextButton(onClick = onPickPhoto) { Text("Elegir foto de la galería") }
                 if (contact.photo != null) {
                     TextButton(onClick = { onSendCommand("#FOTO_WEG ${contact.id}") }) { Text("Quitar foto") }
                 }

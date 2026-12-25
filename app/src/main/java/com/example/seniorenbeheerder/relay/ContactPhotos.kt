@@ -6,6 +6,7 @@ import android.graphics.BitmapFactory
 import android.graphics.ImageDecoder
 import android.net.Uri
 import android.os.Build
+import androidx.core.content.FileProvider
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.security.MessageDigest
@@ -62,6 +63,22 @@ object ContactPhotos {
         return context.contentResolver.openInputStream(picture)?.use { BitmapFactory.decodeStream(it, null, options) }
             ?: error("unreadable picture")
     }
+
+    private fun captureFile(context: Context) = File(File(context.cacheDir, "camera"), "contact.jpg")
+
+    /** Where the camera app may write the next picture. One file, always the same. */
+    fun captureTarget(context: Context): Uri {
+        val file = captureFile(context).apply { parentFile?.mkdirs(); delete() }
+        return FileProvider.getUriForFile(context, "${context.packageName}.camera", file)
+    }
+
+    /** The full-size picture has no use once the small one is made. */
+    fun discardCapture(context: Context) {
+        captureFile(context).delete()
+    }
+
+    /** The picture the camera just wrote. */
+    fun captured(context: Context): Uri = Uri.fromFile(captureFile(context))
 
     /** Eight hex digits of the JPEG's SHA-1, as the phone computes them. */
     fun fingerprint(jpeg: ByteArray): String =

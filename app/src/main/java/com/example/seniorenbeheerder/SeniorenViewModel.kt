@@ -102,6 +102,7 @@ class SeniorenViewModel(context: Context) : ViewModel(), RelayLink.Listener {
         state = state.copy(notice = "Preparando la foto…")
         Thread {
             val prepared = runCatching { ContactPhotos.prepare(app, picture).also { ContactPhotos.remember(app, it) } }
+            ContactPhotos.discardCapture(app)
             // The link keeps a photo waiting for its socket on the main thread, so it is sent from there.
             android.os.Handler(android.os.Looper.getMainLooper()).post {
                 state = prepared.fold(
