@@ -36,6 +36,9 @@ class RelayLink(private val context: Context, private val sms: SmsSender) {
 
     enum class Status { OFF, CONNECTING, ONLINE, FAILED }
 
+    /** What was done with something sent, and whether the phone is there to answer it now. */
+    data class Sent(val notice: String, val awaitsReply: Boolean = false)
+
     interface Listener {
         fun onStatus(status: Status, phoneOnline: Boolean)
         fun onState(state: RelayMessages.PhoneState)
@@ -112,36 +115,42 @@ class RelayLink(private val context: Context, private val sms: SmsSender) {
     }
 
     /**
-     * Send a command the fastest way that will actually arrive. Returns the description of what
-     * was done, for the line under the button.
+     * Send a command the fastest way that will actually arrive. [Sent.notice] says what was done,
+     * for the line under the button.
      */
-    fun send(command: String): String {
+    fun send(command: String): Sent {
         val live = socket
         if (status == Status.ONLINE && live != null) {
             val id = "c" + commandCount.incrementAndGet()
             unanswered[id] = Commands.waitsAWeek(command)
-            live.send(RelayMessages.command(id, command))
-            return if (phoneOnline) ENVIADO else ENVIADO_DORMIDO
+            if (live.send(RelayMessages.command(id, command))) {
+                return if (phoneOnline) Sent(ENVIADO, awaitsReply = true) else Sent(ENVIADO_DORMIDO)
+            }
+            // The socket was already closing and took nothing.
+            unanswered.remove(id)
         }
-        return if (sms.sendSms(phoneNumber, command)) POR_SMS else NO_ENVIADO
+        return Sent(if (sms.sendSms(phoneNumber, command)) POR_SMS else NO_ENVIADO)
     }
 
     /**
      * Send a contact photo. Only over the relay: a photo does not fit in a text message, so with
      * no connection the answer is simply that it could not go.
      */
-    fun sendPhoto(contact: Long, jpeg: ByteArray): String {
+    fun sendPhoto(contact: Long, jpeg: ByteArray): Sent {
         val live = socket
         if (status == Status.CONNECTING) {
             waitingPhoto = contact to jpeg
-            return FOTO_CONECTANDO
+            return Sent(FOTO_CONECTANDO)
         }
-        if (status != Status.ONLINE || live == null) return FOTO_SIN_SERVIDOR
+        if (status != Status.ONLINE || live == null) return Sent(FOTO_SIN_SERVIDOR)
         val id = "f" + commandCount.incrementAndGet()
         val encoded = android.util.Base64.encodeToString(jpeg, android.util.Base64.NO_WRAP)
         unanswered[id] = true
-        live.send(RelayMessages.photo(id, contact, encoded))
-        return if (phoneOnline) FOTO_ENVIADA else FOTO_GUARDADA
+        if (!live.send(RelayMessages.photo(id, contact, encoded))) {
+            unanswered.remove(id)
+            return Sent(FOTO_SIN_SERVIDOR)
+        }
+        return if (phoneOnline) Sent(FOTO_ENVIADA, awaitsReply = true) else Sent(FOTO_GUARDADA)
     }
 
     /** Ask the relay for the last state it was told, without waking the phone. */
@@ -179,7 +188,7 @@ class RelayLink(private val context: Context, private val sms: SmsSender) {
             main.post {
                 waitingPhoto?.let { (contact, jpeg) ->
                     waitingPhoto = null
-                    notice(sendPhoto(contact, jpeg))
+                    notice(sendPhoto(contact, jpeg).notice)
                 }
             }
         }

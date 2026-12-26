@@ -10,6 +10,7 @@ import androidx.core.content.FileProvider
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.security.MessageDigest
+import java.util.UUID
 
 /**
  * Contact photos on the way to her phone.
@@ -26,6 +27,7 @@ object ContactPhotos {
     /** What fits one relay frame once it is base64: 96 KiB of text is 72 KiB of JPEG. */
     private const val MAX_BYTES = 70 * 1024
     private const val DIR = "contact_photos"
+    private const val LEFTOVER_MS = 24 * 60 * 60 * 1000L
 
     fun prepare(context: Context, picture: Uri): ByteArray {
         val bitmap = decode(context, picture)
@@ -64,21 +66,34 @@ object ContactPhotos {
             ?: error("unreadable picture")
     }
 
-    private fun captureFile(context: Context) = File(File(context.cacheDir, "camera"), "contact.jpg")
+    private fun captureDir(context: Context) = File(context.cacheDir, "camera")
 
-    /** Where the camera app may write the next picture. One file, always the same. */
-    fun captureTarget(context: Context): Uri {
-        val file = captureFile(context).apply { parentFile?.mkdirs(); delete() }
-        return FileProvider.getUriForFile(context, "${context.packageName}.camera", file)
+    private fun captureFile(context: Context, capture: String) = File(captureDir(context), capture)
+
+    /**
+     * The name for the camera's next picture. Each has its own file, so a picture still being
+     * prepared is never replaced or deleted by the next one.
+     */
+    fun newCapture(context: Context): String {
+        // Whatever a closed app left behind.
+        val yesterday = System.currentTimeMillis() - LEFTOVER_MS
+        captureDir(context).listFiles()?.forEach { if (it.lastModified() < yesterday) it.delete() }
+        return "${UUID.randomUUID()}.jpg"
+    }
+
+    /** Where the camera app may write the picture called [capture]. */
+    fun captureTarget(context: Context, capture: String): Uri {
+        captureDir(context).mkdirs()
+        return FileProvider.getUriForFile(context, "${context.packageName}.camera", captureFile(context, capture))
     }
 
     /** The full-size picture has no use once the small one is made. */
-    fun discardCapture(context: Context) {
-        captureFile(context).delete()
+    fun discardCapture(context: Context, capture: String) {
+        captureFile(context, capture).delete()
     }
 
     /** The picture the camera just wrote. */
-    fun captured(context: Context): Uri = Uri.fromFile(captureFile(context))
+    fun captured(context: Context, capture: String): Uri = Uri.fromFile(captureFile(context, capture))
 
     /** Eight hex digits of the JPEG's SHA-1, as the phone computes them. */
     fun fingerprint(jpeg: ByteArray): String =

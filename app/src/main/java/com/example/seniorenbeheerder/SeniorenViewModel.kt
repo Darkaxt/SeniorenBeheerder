@@ -77,12 +77,16 @@ class SeniorenViewModel(context: Context) : ViewModel(), RelayLink.Listener {
     /** Called when a screen comes to the front: the socket is open only while someone is looking. */
     fun connect() = link.open(this)
 
-    fun disconnect() = link.close()
+    fun disconnect() {
+        link.close()
+        // Nothing can answer over a closed socket.
+        state = state.copy(isSyncing = false)
+    }
 
     fun refresh() = link.refresh()
 
     fun sendCommand(command: String) {
-        val outcome = link.send(command)
+        val sent = link.send(command)
         // Show the new order at once: the next move has to start from it, not from the phone's
         // last report, or two moves made while she sleeps would undo each other.
         val contacts = command.takeIf { it.startsWith("#VOLGORDE ") }?.let { order ->
@@ -91,22 +95,26 @@ class SeniorenViewModel(context: Context) : ViewModel(), RelayLink.Listener {
         } ?: state.contacts
         state = state.copy(
             contacts = contacts,
-            isSyncing = true, notice = outcome)
+            isSyncing = sent.awaitsReply, notice = sent.notice)
     }
 
     /**
      * Send a picture as the photo of a saved contact. The picture is cropped and shrunk here, on
-     * a worker thread; photos go only over the relay, never by SMS.
+     * a worker thread; photos go only over the relay, never by SMS. [capture] names the camera's
+     * own file, which has no use afterwards; a picture from the gallery has none.
      */
-    fun sendPhoto(contactId: Long, picture: Uri) {
+    fun sendPhoto(contactId: Long, picture: Uri, capture: String?) {
         state = state.copy(notice = "Preparando la foto…")
         Thread {
             val prepared = runCatching { ContactPhotos.prepare(app, picture).also { ContactPhotos.remember(app, it) } }
-            ContactPhotos.discardCapture(app)
+            capture?.let { ContactPhotos.discardCapture(app, it) }
             // The link keeps a photo waiting for its socket on the main thread, so it is sent from there.
             android.os.Handler(android.os.Looper.getMainLooper()).post {
                 state = prepared.fold(
-                    onSuccess = { state.copy(notice = link.sendPhoto(contactId, it), isSyncing = true) },
+                    onSuccess = {
+                        val sent = link.sendPhoto(contactId, it)
+                        state.copy(notice = sent.notice, isSyncing = sent.awaitsReply)
+                    },
                     onFailure = { state.copy(notice = "No se pudo leer esa imagen") },
                 )
             }
@@ -124,7 +132,12 @@ class SeniorenViewModel(context: Context) : ViewModel(), RelayLink.Listener {
     // --- RelayLink.Listener -------------------------------------------------------------------
 
     override fun onStatus(status: RelayLink.Status, phoneOnline: Boolean) {
-        state = state.copy(link = status, isPhoneOnline = phoneOnline)
+        state = state.copy(
+            link = status,
+            isPhoneOnline = phoneOnline,
+            // A phone that has gone cannot answer any more; the order waits at the relay.
+            isSyncing = state.isSyncing && phoneOnline && status == RelayLink.Status.ONLINE,
+        )
     }
 
     override fun onState(reported: RelayMessages.PhoneState) {
@@ -159,7 +172,8 @@ class SeniorenViewModel(context: Context) : ViewModel(), RelayLink.Listener {
     }
 
     override fun onNotice(text: String) {
-        state = state.copy(notice = text)
+        // Every notice is about something that did not reach the phone directly.
+        state = state.copy(notice = text, isSyncing = false)
     }
 
     override fun onCleared() {

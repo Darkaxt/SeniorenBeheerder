@@ -28,8 +28,8 @@ android {
         applicationId = "com.example.seniorenbeheerder"
         minSdk = 23
         targetSdk = 36
-        versionCode = 5
-        versionName = "1.4"
+        versionCode = 6
+        versionName = "1.5"
         manifestPlaceholders["beheerderAppLabel"] = "@string/app_name"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"

@@ -87,7 +87,7 @@ fun ContactsScreen(viewModel: SeniorenViewModel, modifier: Modifier = Modifier) 
 fun ContactsContent(
     state: SeniorState,
     onSendCommand: (String) -> Unit,
-    onSendPhoto: (Long, android.net.Uri) -> Unit,
+    onSendPhoto: (Long, android.net.Uri, String?) -> Unit,
     onRefresh: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -97,18 +97,24 @@ fun ContactsContent(
     var addingAlarm by remember { mutableStateOf(false) }
     // Saveable: opening the camera or the gallery can cost this screen its memory.
     var photoFor by rememberSaveable { mutableStateOf<Long?>(null) }
+    var capture by rememberSaveable { mutableStateOf<String?>(null) }
     val context = LocalContext.current
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         val contact = photoFor
-        if (uri != null && contact != null) onSendPhoto(contact, uri)
+        if (uri != null && contact != null) onSendPhoto(contact, uri, null)
         photoFor = null
     }
 
     val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { taken ->
         val contact = photoFor
-        if (taken && contact != null) onSendPhoto(contact, ContactPhotos.captured(context))
+        val file = capture
+        if (file != null) {
+            if (taken && contact != null) onSendPhoto(contact, ContactPhotos.captured(context, file), file)
+            else ContactPhotos.discardCapture(context, file)
+        }
         photoFor = null
+        capture = null
     }
 
     Column(
@@ -196,10 +202,14 @@ fun ContactsContent(
             onTakePhoto = {
                 photoFor = contact.id
                 editing = null
+                val file = ContactPhotos.newCapture(context)
+                capture = file
                 try {
-                    camera.launch(ContactPhotos.captureTarget(context))
+                    camera.launch(ContactPhotos.captureTarget(context, file))
                 } catch (e: ActivityNotFoundException) {
                     photoFor = null
+                    capture = null
+                    ContactPhotos.discardCapture(context, file)
                     Toast.makeText(context, "Este teléfono no tiene cámara", Toast.LENGTH_LONG).show()
                 }
             },
