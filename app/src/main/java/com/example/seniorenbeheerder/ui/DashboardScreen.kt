@@ -297,14 +297,14 @@ fun DashboardContent(
             )
             OutlinedActionTile(
                 title = "Pedir una posición nueva",
-                subtitle = "Enciende el GPS del teléfono una vez",
+                subtitle = "Su teléfono la busca y la envía en unos segundos",
                 icon = Icons.Outlined.MyLocation,
                 onClick = { onSendCommand("#WAAR") }
             )
         } else {
             OutlinedActionTile(
                 title = "Pedir su posición",
-                subtitle = "Enciende el GPS del teléfono una vez",
+                subtitle = "Su teléfono la busca y la envía en unos segundos",
                 icon = Icons.Outlined.LocationOn,
                 onClick = { onSendCommand("#WAAR") }
             )
