@@ -1,0 +1,3 @@
+outcome-confirming-tests
+C8
+An installed version that waits for its confirmation is told as such

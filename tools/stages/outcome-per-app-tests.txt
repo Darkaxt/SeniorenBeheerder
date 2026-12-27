@@ -1,0 +1,3 @@
+outcome-per-app-tests
+C7
+The outcome is told per app, and nothing of one server is shown for another

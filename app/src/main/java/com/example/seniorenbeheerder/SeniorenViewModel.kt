@@ -7,6 +7,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import com.example.seniorenbeheerder.data.Ages
+import com.example.seniorenbeheerder.relay.AppUpdates
 import com.example.seniorenbeheerder.data.SeniorState
 import com.example.seniorenbeheerder.relay.RelayConfig
 import com.example.seniorenbeheerder.relay.RelayLink
@@ -30,6 +31,9 @@ class SeniorenViewModel(context: Context) : ViewModel(), RelayLink.Listener {
 
     private val smsSender = SmsSender(app)
     private val link = RelayLink(app, smsSender).apply { phoneNumber = state.phoneNumber }
+
+    /** Counts the questions for new versions, so that a late answer to an old one is dropped. */
+    private var lookups = 0
 
     fun acceptPrivacy() {
         state = state.copy(isPrivacyAccepted = true)
@@ -58,10 +62,10 @@ class SeniorenViewModel(context: Context) : ViewModel(), RelayLink.Listener {
      */
     fun setRelay(url: String, token: String): Boolean {
         val stored = RelayConfig.set(app, url, token)
-        state = state.copy(isRelayConfigured = RelayConfig.isConfigured(app))
         if (stored) {
             link.close()
-            link.open(this)
+            startAfresh()
+            connect()
         }
         return stored
     }
@@ -69,13 +73,38 @@ class SeniorenViewModel(context: Context) : ViewModel(), RelayLink.Listener {
     fun forgetRelay() {
         link.close()
         RelayConfig.clear(app)
-        state = state.copy(isRelayConfigured = false, link = RelayLink.Status.OFF, isPhoneOnline = false, waiting = emptyList())
+        startAfresh()
+    }
+
+    /** What one server said about a phone, offered or allowed, says nothing about another. */
+    private fun startAfresh() {
+        lookups++
+        state = SeniorState(
+            phoneNumber = state.phoneNumber,
+            isPrivacyAccepted = state.isPrivacyAccepted,
+            isRelayConfigured = RelayConfig.isConfigured(app),
+        )
+    }
+
+    /** Let her phone install the versions on the screen. */
+    fun approveUpdate() {
+        val command = state.updates?.approval(state.launcherCode, state.installerCode, System.currentTimeMillis() / 1000)
+            ?: return
+        val sent = link.send(command, bySms = false)
+        state = state.copy(isSyncing = sent.awaitsReply, notice = sent.notice)
     }
 
     fun relayUrl(): String = RelayConfig.url(app).orEmpty()
 
     /** Called when a screen comes to the front: the socket is open only while someone is looking. */
-    fun connect() = link.open(this)
+    fun connect() {
+        link.open(this)
+        if (RelayConfig.isConfigured(app)) {
+            val asked = ++lookups
+            // An answer from a server that was forgotten or replaced meanwhile is no longer one.
+            AppUpdates.look(app) { if (asked == lookups) state = state.copy(updates = it) }
+        }
+    }
 
     fun disconnect() {
         link.close()
@@ -140,6 +169,10 @@ class SeniorenViewModel(context: Context) : ViewModel(), RelayLink.Listener {
         )
     }
 
+    override fun onApprover(approves: Boolean) {
+        state = state.copy(mayApprove = approves)
+    }
+
     override fun onState(reported: RelayMessages.PhoneState) {
         state = Ages.withReport(state, reported, System.currentTimeMillis()).copy(
             isSyncing = false,
@@ -158,6 +191,13 @@ class SeniorenViewModel(context: Context) : ViewModel(), RelayLink.Listener {
             book = reported.book ?: state.book,
             blocked = reported.blocked ?: state.blocked,
             alarms = reported.alarms ?: state.alarms,
+            // A report is always the whole of it: an installer it does not name is not there.
+            launcherCode = reported.launcherCode,
+            launcherName = reported.launcherName,
+            installerCode = reported.installerCode,
+            installerName = reported.installerName,
+            updateStatus = reported.updateStatus,
+            approvedVersions = reported.approvedVersions,
         )
     }
 

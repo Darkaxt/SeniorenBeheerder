@@ -68,6 +68,8 @@ fun SettingsContent(
             onForgetRelay = onForgetRelay,
         )
 
+        VersionsCard(state)
+
         // Volume Sliders
         SettingsCard(title = "Volumen del timbre", icon = Icons.Default.VolumeUp) {
             Slider(
@@ -190,15 +192,6 @@ fun SettingsContent(
             }
             
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(
-                    onClick = { onSendCommand("#UPDATE_CHECK") },
-                    modifier = Modifier.weight(1f),
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.tertiary)
-                ) {
-                    Icon(Icons.Default.SystemUpdate, contentDescription = null)
-                    Spacer(Modifier.width(4.dp))
-                    Text("Buscar actualización")
-                }
                 Button(
                     onClick = { onSendCommand("#RESTART") },
                     modifier = Modifier.weight(1f),

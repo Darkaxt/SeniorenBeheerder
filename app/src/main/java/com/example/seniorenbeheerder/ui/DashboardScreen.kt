@@ -73,6 +73,7 @@ fun DashboardScreen(viewModel: SeniorenViewModel, modifier: Modifier = Modifier)
         onHandleIncomingSms = viewModel::handleIncomingSms,
         onRefresh = viewModel::refresh,
         onDismissNotice = viewModel::dismissNotice,
+        onApproveUpdate = viewModel::approveUpdate,
         modifier = modifier
     )
 }
@@ -85,6 +86,7 @@ fun DashboardContent(
     onHandleIncomingSms: (String) -> Unit,
     onRefresh: () -> Unit = {},
     onDismissNotice: () -> Unit = {},
+    onApproveUpdate: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var showPhoneDialog by remember { mutableStateOf(false) }
@@ -177,6 +179,12 @@ fun DashboardContent(
                     }
                 }
             }
+        }
+
+        OwnUpdateCard(state)
+        PhoneUpdateCard(state, onApproveUpdate)
+        if (state.updateStatus != "done") {
+            updateOutcome(state)?.let { Text(it, modifier = Modifier.fillMaxWidth(), style = MaterialTheme.typography.bodyMedium) }
         }
 
         if (state.isSyncing) {

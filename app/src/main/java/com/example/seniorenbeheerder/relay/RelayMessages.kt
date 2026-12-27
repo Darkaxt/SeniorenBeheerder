@@ -44,6 +44,13 @@ object RelayMessages {
         val book: List<BookEntry>? = null,
         val blocked: List<String>? = null,
         val alarms: List<Alarm>? = null,
+        /** The versions running on her phone: the launcher and the app that installs updates. */
+        val launcherCode: Long? = null,
+        val launcherName: String? = null,
+        val installerCode: Long? = null,
+        val installerName: String? = null,
+        val updateStatus: String? = null,
+        val approvedVersions: String? = null,
     )
 
     data class Contact(
@@ -68,7 +75,7 @@ object RelayMessages {
 
     sealed interface Incoming {
         /** The relay accepted us. [phoneOnline] is whether the phone is connected right now. */
-        data class Hello(val name: String, val phoneOnline: Boolean) : Incoming
+        data class Hello(val name: String, val phoneOnline: Boolean, val approves: Boolean = false) : Incoming
 
         data class State(val state: PhoneState) : Incoming
 
@@ -113,6 +120,7 @@ object RelayMessages {
             "hello" -> Incoming.Hello(
                 name = json.optString("name"),
                 phoneOnline = json.optBoolean("phone_online", false),
+                approves = json.optBoolean("approves", false),
             )
             "state" -> Incoming.State(state(json))
             "reply" -> Incoming.Reply(
@@ -162,6 +170,12 @@ object RelayMessages {
             )
         }?.sortedWith(compareBy({ it.order }, { it.id })),
         book = json.objects("book")?.map { BookEntry(it.optString("n"), it.optString("p")) },
+        launcherCode = json.intOrNull("app")?.toLong(),
+        launcherName = json.optString("app_n").takeIf { it.isNotBlank() },
+        installerCode = json.intOrNull("fam")?.toLong(),
+        installerName = json.optString("fam_n").takeIf { it.isNotBlank() },
+        updateStatus = json.optString("upd").takeIf { it.isNotBlank() },
+        approvedVersions = json.optString("upd_v").takeIf { it.isNotBlank() },
         blocked = json.optJSONArray("blocked")?.let { array ->
             (0 until array.length()).mapNotNull { array.optString(it).takeIf { s -> s.isNotBlank() } }
         },

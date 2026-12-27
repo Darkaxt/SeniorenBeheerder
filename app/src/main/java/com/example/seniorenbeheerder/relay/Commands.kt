@@ -11,7 +11,7 @@ object Commands {
     /** Edits to her lists. The relay (LIST_EDITS in relay.py) keeps these a week, the rest an hour. */
     internal val LIST_EDITS = setOf(
         "#CONTACT", "#CONTACT_WIJZIG", "#VERWIJDER_CONTACT", "#VOLGORDE", "#SOS", "#BEHEER",
-        "#FOTO_WEG", "#BLOKKEER", "#DEBLOKKEER", "#WEKKER_WEG",
+        "#FOTO_WEG", "#BLOKKEER", "#DEBLOKKEER", "#WEKKER_WEG", "#UPDATE",
     )
 
     fun waitsAWeek(command: String): Boolean =
@@ -42,6 +42,7 @@ object Commands {
             "#BEHEER" -> if (on) "Dejar que $who dé órdenes" else "No dejar que $who dé órdenes"
             "#FOTO_WEG" -> "Quitar la foto de $who"
             "#BLOKKEER" -> "Bloquear ${words.joinToString("")}"
+            "#UPDATE" -> "Instalar la versión nueva en su teléfono"
             "#DEBLOKKEER" -> "Desbloquear ${words.joinToString("")}"
             else -> "Quitar una alarma"
         }

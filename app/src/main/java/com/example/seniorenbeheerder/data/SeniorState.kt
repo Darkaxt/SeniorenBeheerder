@@ -2,6 +2,7 @@ package com.example.seniorenbeheerder.data
 
 import com.example.seniorenbeheerder.relay.RelayLink
 import com.example.seniorenbeheerder.relay.RelayMessages
+import com.example.seniorenbeheerder.relay.UpdateIndex
 
 data class SeniorState(
     val phoneNumber: String = "",
@@ -59,4 +60,17 @@ data class SeniorState(
     val alarms: List<RelayMessages.Alarm>? = null,
     /** What the relay keeps for her phone and the phone has not confirmed. */
     val waiting: List<RelayMessages.Pending> = emptyList(),
+
+    /** The versions her phone says it runs, and how the last approved update stands. */
+    val launcherCode: Long? = null,
+    val launcherName: String? = null,
+    val installerCode: Long? = null,
+    val installerName: String? = null,
+    val updateStatus: String? = null,
+    /** What the last approval was for: "30 4", the launcher and its installer. */
+    val approvedVersions: String? = null,
+    /** The relay's word that this caregiver decides about new versions for her phone. */
+    val mayApprove: Boolean = false,
+    /** What the family's server has. Null until it could be read. */
+    val updates: UpdateIndex? = null,
 )

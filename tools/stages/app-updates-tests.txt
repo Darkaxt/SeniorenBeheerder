@@ -1,0 +1,3 @@
+app-updates-tests
+C5
+Cuidar shows new versions, installs its own and approves those of her phone

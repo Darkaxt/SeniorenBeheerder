@@ -41,6 +41,8 @@ class RelayLink(private val context: Context, private val sms: SmsSender) {
 
     interface Listener {
         fun onStatus(status: Status, phoneOnline: Boolean)
+        /** Whether this caregiver decides about new versions for her phone. */
+        fun onApprover(approves: Boolean)
         fun onState(state: RelayMessages.PhoneState)
         fun onReply(text: String)
         /** What the relay still keeps for the phone, unconfirmed. */
@@ -82,6 +84,8 @@ class RelayLink(private val context: Context, private val sms: SmsSender) {
             report(Status.OFF)
             return
         }
+        val next = Socket()
+        current = next
         report(Status.CONNECTING)
         val request = runCatching {
             Request.Builder()
@@ -96,8 +100,6 @@ class RelayLink(private val context: Context, private val sms: SmsSender) {
             notice(DIRECCION_MALA)
             return
         }
-        val next = Socket()
-        current = next
         socket = http.newWebSocket(request, next)
     }
 
@@ -116,9 +118,9 @@ class RelayLink(private val context: Context, private val sms: SmsSender) {
 
     /**
      * Send a command the fastest way that will actually arrive. [Sent.notice] says what was done,
-     * for the line under the button.
+     * for the line under the button. Not [bySms]: only the relay can vouch for who sends it.
      */
-    fun send(command: String): Sent {
+    fun send(command: String, bySms: Boolean = true): Sent {
         val live = socket
         if (status == Status.ONLINE && live != null) {
             val id = "c" + commandCount.incrementAndGet()
@@ -129,6 +131,7 @@ class RelayLink(private val context: Context, private val sms: SmsSender) {
             // The socket was already closing and took nothing.
             unanswered.remove(id)
         }
+        if (!bySms) return Sent(SIN_SERVIDOR)
         return Sent(if (sms.sendSms(phoneNumber, command)) POR_SMS else NO_ENVIADO)
     }
 
@@ -167,10 +170,15 @@ class RelayLink(private val context: Context, private val sms: SmsSender) {
     private fun report(next: Status) {
         status = next
         val online = phoneOnline
-        main.post { listener?.onStatus(next, online) }
+        tell { onStatus(next, online) }
     }
 
-    private fun notice(text: String) = main.post { listener?.onNotice(text) }
+    private fun notice(text: String) = tell { onNotice(text) }
+
+    /** On the main thread, and only if the connection it is about has not been replaced by then. */
+    private fun tell(about: Socket? = current, what: Listener.() -> Unit) {
+        main.post { if (about === current) listener?.what() }
+    }
 
     private inner class Socket : WebSocketListener() {
 
@@ -199,12 +207,13 @@ class RelayLink(private val context: Context, private val sms: SmsSender) {
                 is RelayMessages.Incoming.Hello -> {
                     phoneOnline = message.phoneOnline
                     report(Status.ONLINE)
+                    tell(this) { onApprover(message.approves) }
                 }
-                is RelayMessages.Incoming.State -> main.post { listener?.onState(message.state) }
-                is RelayMessages.Incoming.Waiting -> main.post { listener?.onWaiting(message.items) }
+                is RelayMessages.Incoming.State -> tell(this) { onState(message.state) }
+                is RelayMessages.Incoming.Waiting -> tell(this) { onWaiting(message.items) }
                 is RelayMessages.Incoming.Reply -> {
                     unanswered.remove(message.id)
-                    main.post { listener?.onReply(message.text) }
+                    tell(this) { onReply(message.text) }
                 }
                 is RelayMessages.Incoming.Queued -> {
                     val waitsAWeek = unanswered.remove(message.id) ?: false
@@ -275,6 +284,7 @@ class RelayLink(private val context: Context, private val sms: SmsSender) {
         private const val ENVIADO = "Enviado al teléfono"
         private const val ENVIADO_DORMIDO = "Enviado al servidor"
         private const val POR_SMS = "Mandado por SMS; sin confirmar todavía"
+        private const val SIN_SERVIDOR = "Para autorizar hace falta conexión con el servidor. Inténtelo otra vez."
         private const val NO_ENVIADO = "No se pudo enviar"
         private const val FOTO_SIN_SERVIDOR = "Las fotos solo van por el servidor, y ahora no hay conexión."
         private const val FOTO_ENVIADA = "Foto enviada al teléfono"
